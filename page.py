@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import random
 import re
 
 from connection import CDPConnection
@@ -144,14 +145,68 @@ class Page:
         }
         await self._conn.send('Runtime.callFunctionOn', params)
 
-    async def scroll(self, ref: str):
-        obj_id = await self.resolve_object_id(ref)
-        js_code = await asyncio.to_thread(resolve_js_code, 'scroll')
-        params = {
-            'objectId': obj_id,
-            'functionDeclaration': js_code,
-        }
-        await self._conn.send('Runtime.callFunctionOn', params)
+    async def scroll(self, ref: str | None = None, distance: int | None = None):
+        """模拟真人滚轮滚动。ref: 滚到元素中心; distance: 滚动指定px; 都不传: 向下翻一屏"""
+        if ref is not None:
+            obj_id = await self.resolve_object_id(ref)
+            js_code = await asyncio.to_thread(resolve_js_code, 'scroll')
+            result = await self._conn.send('Runtime.callFunctionOn', {
+                'objectId': obj_id,
+                'functionDeclaration': js_code,
+                'returnByValue': True,
+            })
+            pos = result.get('result', {}).get('value', {})
+            center_x = pos.get('x', 0)
+            target_y = pos.get('y', 0)
+
+            vp = await self.evaluate('({w: innerWidth, h: innerHeight})')
+            vp_h = vp.get('h', 800)
+            center_y = vp_h / 2
+            total_dy = target_y - center_y
+            if abs(total_dy) < 10:
+                return
+        else:
+            vp = await self.evaluate('({w: innerWidth, h: innerHeight})')
+            vp_w = vp.get('w', 1200)
+            vp_h = vp.get('h', 800)
+            center_x = vp_w / 2
+            center_y = vp_h / 2
+            if distance is not None:
+                if distance == 0:
+                    return
+                total_dy = distance
+            else:
+                total_dy = random.randint(int(vp_h * 0.6), int(vp_h * 0.9))
+
+        sign = 1 if total_dy > 0 else -1
+        target = abs(total_dy)
+        accumulated = 0.0
+
+        while accumulated < target:
+            remaining = max(target - accumulated, 1)
+            base_step = random.randint(30, 80)
+            step = min(base_step, remaining * 1.05)
+            dy = sign * step * random.uniform(0.92, 1.08)
+
+            await self._conn.send('Input.dispatchMouseEvent', {
+                'type': 'mouseWheel',
+                'x': center_x,
+                'y': center_y,
+                'deltaX': 0,
+                'deltaY': round(dy, 1),
+                'modifiers': 0,
+                'button': 'none',
+                'buttons': 0,
+                'pointerType': 'mouse',
+            })
+            accumulated += abs(dy)
+
+            progress = accumulated / target
+            if progress < 0.15 or progress > 0.85:
+                delay = random.uniform(0.025, 0.06)
+            else:
+                delay = random.uniform(0.01, 0.03)
+            await asyncio.sleep(delay)
 
     async def fill(self, ref: str, text: str):
         obj_id = await self.resolve_object_id(ref)

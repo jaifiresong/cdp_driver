@@ -1,7 +1,7 @@
-滚动元素到可视区域
+获取元素视口中心坐标，供 scroll 方法定位用
 ```js
 function () {
-    // 将元素滚动到视口中央，instant 即时跳转，不使用平滑动画
-    this.scrollIntoView({ block: 'center', behavior: 'instant' });
+    var r = this.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 ```
