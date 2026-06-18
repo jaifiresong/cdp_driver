@@ -1,4 +1,27 @@
+import asyncio
+import os
+import re
+
 from connection import CDPConnection
+
+_INTERACTIVE_ROLES = frozenset({
+    'link', 'button', 'textbox', 'combobox', 'checkbox',
+    'listbox', 'menuitem', 'tab', 'switch', 'searchbox',
+    'spinbutton', 'radio', 'menuitemcheckbox', 'menuitemradio',
+    'option', 'slider', 'toggle',
+})
+
+
+def resolve_js_code(action, **kwargs):
+    path = os.path.join(os.path.dirname(__file__), 'js_code_template', f"{action}.md")
+    with open(path, "r", encoding="utf-8") as f:
+        txt = f.read()
+    arr = re.findall(r'```(js)?([\w\W]+?)```', txt)
+    txt = arr[0][1].replace('\n', '').replace(' ', '')
+    for k, v in kwargs.items():
+        txt = txt.replace(f"___{k}___", str(v))
+    print(txt)
+    return txt
 
 
 class Page:
@@ -7,6 +30,7 @@ class Page:
     def __init__(self, conn: CDPConnection, target_id: str):
         self._conn = conn
         self._target_id = target_id
+        self._refs: dict[str, tuple[int, str]] = {}
 
     @property
     def target_id(self) -> str:
@@ -45,3 +69,95 @@ class Page:
 
     async def url(self) -> str:
         return (await self.evaluate('document.URL')) or ''
+
+    async def resolve_object_id(self, ref: str) -> str:
+        if ref not in self._refs:
+            raise KeyError(f'Unknown ref {ref}')
+        backend_id, obj_id = self._refs[ref]
+        if obj_id:
+            return obj_id
+        result = await self._conn.send('DOM.resolveNode', {'backendNodeId': backend_id})
+        obj_id = result['object']['objectId']
+        self._refs[ref] = (backend_id, obj_id)
+        return obj_id
+
+    async def extract_ax_tree(self) -> dict:
+        await self._conn.send('Accessibility.enable')
+        nodes = await self._conn.send('Accessibility.getFullAXTree')
+        return nodes
+
+    async def snapshot(self) -> str:
+        self._refs.clear()
+        nodes = await self.extract_ax_tree()
+        ax_nodes = nodes.get('nodes', [])
+        lines: list[str] = []
+        ref_idx = 0
+
+        for node in ax_nodes:
+            role_val = node.get('role', {})
+            role = role_val.get('value', '').lower() if isinstance(role_val, dict) else ''
+            if not role or role not in _INTERACTIVE_ROLES:
+                continue
+            backend_id = node.get('backendDOMNodeId')
+            if node.get('ignored') or not backend_id:
+                continue
+
+            ref_idx += 1
+            ref = f'@e{ref_idx}'
+            self._refs[ref] = (backend_id, '')
+
+            name = (node.get('name') or {}).get('value', '') \
+                if isinstance(node.get('name'), dict) else ''
+            if not name:
+                name = (node.get('value') or {}).get('value', '') \
+                    if isinstance(node.get('value'), dict) else ''
+
+            props = {}
+            for p in node.get('properties') or []:
+                v = p.get('value', {})
+                props[p.get('name', '')] = v.get('value', '') if isinstance(v, dict) else ''
+
+            line = f'{ref} [{role}]'
+            tag = props.get('htmlTag', '').lower()
+            if tag:
+                line += f' <{tag}>'
+            if name:
+                line += f' "{str(name)[:80]}"'
+            url_prop = props.get('url', '')
+            if url_prop and not url_prop.startswith('javascript:'):
+                line += f' → {url_prop[:80]}'
+            placeholder = props.get('placeholder', '')
+            if placeholder:
+                line += f' placeholder="{str(placeholder)[:40]}"'
+            if props.get('checked'):
+                line += ' (checked)'
+            lines.append(line)
+
+        return '\n'.join(lines) if lines else '(no interactive elements)'
+
+    async def click(self, ref: str):
+        obj_id = await self.resolve_object_id(ref)
+        js_code = await asyncio.to_thread(resolve_js_code, 'click')
+        params = {
+            'objectId': obj_id,
+            'functionDeclaration': js_code,
+        }
+        await self._conn.send('Runtime.callFunctionOn', params)
+
+    async def fill(self, ref: str, text: str):
+        obj_id = await self.resolve_object_id(ref)
+        js_code = await asyncio.to_thread(resolve_js_code, 'fill', value=text)
+        params = {
+            'objectId': obj_id,
+            'functionDeclaration': js_code,
+        }
+        await self._conn.send('Runtime.callFunctionOn', params)
+
+
+if __name__ == '__main__':
+    async def main():
+        js_code = await asyncio.to_thread(resolve_js_code, 'fill', value=333333)
+        print(js_code)
+
+
+    asyncio.run(main())

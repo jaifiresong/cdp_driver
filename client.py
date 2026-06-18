@@ -138,16 +138,29 @@ class CDPClient:
 if __name__ == '__main__':
     async def main():
         async with CDPClient() as client:
-            page = await client.open_page()
-            print('target_id:', page.target_id)
+            # page = await client.open_page('https://example.com/')
+            page = await client.open_page('https://www.baidu.com/')
 
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
 
-            nav = await page.navigate('https://example.com/')
-            print('navigate result:', nav)
+            print('title:', await page.title())
+            print('title:', await page.url())
+            # print(await page.snapshot())
+            await page.snapshot()
+            # print(await page.extract_ax_tree())
 
-            title = await page.evaluate('document.title')
-            print('title:', title)
+            await page.fill('@e34','日历')
+            # await page.click('@e35')
+
+            # await asyncio.sleep(3)
+            #
+            # await page.click('@e1')
+            # await asyncio.sleep(1)
+            # print('=============')
+            # print(await page.snapshot())
+            #
+            # print('title:', await page.title())
+            # print('title:', await page.url())
 
 
     asyncio.run(main())
