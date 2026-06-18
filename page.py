@@ -144,6 +144,15 @@ class Page:
         }
         await self._conn.send('Runtime.callFunctionOn', params)
 
+    async def scroll(self, ref: str):
+        obj_id = await self.resolve_object_id(ref)
+        js_code = await asyncio.to_thread(resolve_js_code, 'scroll')
+        params = {
+            'objectId': obj_id,
+            'functionDeclaration': js_code,
+        }
+        await self._conn.send('Runtime.callFunctionOn', params)
+
     async def fill(self, ref: str, text: str):
         obj_id = await self.resolve_object_id(ref)
         js_code = await asyncio.to_thread(resolve_js_code, 'fill', value=text)
