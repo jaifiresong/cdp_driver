@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import re
 
@@ -17,10 +18,9 @@ def resolve_js_code(action, **kwargs):
     with open(path, "r", encoding="utf-8") as f:
         txt = f.read()
     arr = re.findall(r'```(js)?([\w\W]+?)```', txt)
-    txt = arr[0][1].replace('\n', '').replace(' ', '')
+    txt = re.sub(r'\s+', ' ', arr[0][1]).strip()
     for k, v in kwargs.items():
-        txt = txt.replace(f"___{k}___", str(v))
-    print(txt)
+        txt = txt.replace(f"___{k}___", json.dumps(v, ensure_ascii=False))
     return txt
 
 

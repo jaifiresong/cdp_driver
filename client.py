@@ -150,7 +150,7 @@ if __name__ == '__main__':
             # print(await page.extract_ax_tree())
 
             await page.fill('@e34','日历')
-            # await page.click('@e35')
+            await page.click('@e35')
 
             # await asyncio.sleep(3)
             #
