@@ -12,21 +12,6 @@ class Page:
     def target_id(self) -> str:
         return self._target_id
 
-    async def navigate(self, url: str) -> dict:
-        return await self._conn.send('Page.navigate', {'url': url})
-
-    async def evaluate(self, js: str):
-        result = await self._conn.send('Runtime.evaluate', {
-            'expression': js,
-            'returnByValue': True,
-        })
-        exc = result.get('exceptionDetails')
-        if exc:
-            raise RuntimeError(
-                str(exc.get('exception', {}).get('description', exc.get('text', '')))
-            )
-        return result.get('result', {}).get('value')
-
     async def send(self, method: str, params: dict | None = None) -> dict:
         """透传底层 CDP 命令"""
         return await self._conn.send(method, params)
@@ -39,3 +24,24 @@ class Page:
 
     async def __aexit__(self, *args):
         await self.close()
+
+    async def navigate(self, url: str) -> dict:
+        return await self._conn.send('Page.navigate', {'url': url})
+
+    async def evaluate(self, js_code: str):
+        result = await self._conn.send('Runtime.evaluate', {
+            'expression': js_code,
+            'returnByValue': True,
+        })
+        exc = result.get('exceptionDetails')
+        if exc:
+            raise RuntimeError(
+                str(exc.get('exception', {}).get('description', exc.get('text', '')))
+            )
+        return result.get('result', {}).get('value')
+
+    async def title(self) -> str:
+        return (await self.evaluate('document.title')) or ''
+
+    async def url(self) -> str:
+        return (await self.evaluate('document.URL')) or ''
