@@ -143,6 +143,10 @@ class Page:
 
         return '\n'.join(lines) if lines else '(no interactive elements)'
 
+    async def get_html(self) -> str:
+        """返回页面完整的 HTML 源代码"""
+        return (await self.evaluate('document.documentElement.outerHTML')) or ""
+
     async def get_text(self) -> str:
         """返回页面上可见的纯文本内容"""
         return (await self.evaluate('document.body ? document.body.innerText : ""')) or ""
