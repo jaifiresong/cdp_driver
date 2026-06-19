@@ -13,6 +13,13 @@ _INTERACTIVE_ROLES = frozenset({
     'option', 'slider', 'toggle',
 })
 
+_CONTENT_ROLES = frozenset({
+    'heading', 'article', 'main', 'navigation', 'region',
+    'listitem', 'cell', 'gridcell', 'columnheader', 'rowheader',
+})
+
+_INVISIBLE_CHARS = frozenset('\ufeff\u200b\u200c\u200d\u2060\u00a0')
+
 
 def resolve_js_code(action, **kwargs):
     path = os.path.join(os.path.dirname(__file__), 'js_code_template', f"{action}.md")
@@ -135,6 +142,146 @@ class Page:
             lines.append(line)
 
         return '\n'.join(lines) if lines else '(no interactive elements)'
+
+    async def get_text(self) -> str:
+        """返回页面上可见的纯文本内容"""
+        return (await self.evaluate('document.body ? document.body.innerText : ""')) or ""
+
+    async def get_content(self) -> str:
+        """返回页面的结构化内容视图，基于无障碍树遍历，包含标题、文本、链接等"""
+        self._refs.clear()
+        nodes = await self.extract_ax_tree()
+        ax_nodes = nodes.get('nodes', [])
+
+        node_map: dict[str, dict] = {}
+        child_map: dict[str, list[str]] = {}
+        parent_map: dict[str, str] = {}
+        for node in ax_nodes:
+            nid = node.get('nodeId', '')
+            node_map[nid] = node
+            for cid in node.get('childIds', []):
+                child_map.setdefault(nid, []).append(cid)
+                parent_map[cid] = nid
+
+        all_children: set[str] = set()
+        for cids in child_map.values():
+            all_children.update(cids)
+        roots = [nid for nid in node_map if nid not in all_children]
+
+        lines: list[str] = []
+        ref_counter = [0]
+
+        def _extract(val):
+            if not val:
+                return ''
+            v = val.get('value', '')
+            if isinstance(v, str):
+                return v
+            if v is not None:
+                return str(v)
+            return ''
+
+        def _clean(s):
+            return ''.join(c for c in s if c not in _INVISIBLE_CHARS).strip()
+
+        def _render(nid: str, indent: int):
+            node = node_map.get(nid)
+            if not node:
+                return
+
+            role = _extract(node.get('role')).lower()
+            children = child_map.get(nid, [])
+            backend_id = node.get('backendDOMNodeId')
+            ignored = node.get('ignored', False)
+
+            if role in ('inlinetextbox', 'linebreak'):
+                return
+
+            if role == 'statictext':
+                text = _clean(_extract(node.get('name')))
+                if not text:
+                    return
+                pid = parent_map.get(nid, '')
+                if pid and pid in node_map:
+                    pname = _clean(_extract(node_map[pid].get('name')))
+                    prole = _extract(node_map[pid].get('role')).lower()
+                    if text == pname and prole not in ('generic', 'group', 'none', 'presentation'):
+                        return
+                prefix = '  ' * indent
+                lines.append(f'{prefix}- text "{text[:120]}"')
+                return
+
+            if ignored or role in ('rootwebarea', 'webarea'):
+                for cid in children:
+                    _render(cid, indent)
+                return
+
+            if role in ('generic', 'group', 'none', 'presentation'):
+                if not backend_id or len(children) <= 1:
+                    for cid in children:
+                        _render(cid, indent)
+                    return
+
+            name = _clean(_extract(node.get('name')))
+            val = _clean(_extract(node.get('value')))
+            display = name or val
+
+            show_role = role in (_INTERACTIVE_ROLES | _CONTENT_ROLES)
+            if not display and not show_role:
+                for cid in children:
+                    _render(cid, indent)
+                return
+
+            prefix = '  ' * indent
+            line = f'{prefix}- {role}'
+            if display:
+                line += f' "{display[:120]}"'
+
+            if backend_id and show_role:
+                ref_counter[0] += 1
+                ref = f'@e{ref_counter[0]}'
+                self._refs[ref] = (backend_id, '')
+                line += f' [ref={ref}]'
+
+            props: dict[str, str] = {}
+            for p in node.get('properties') or []:
+                pv = p.get('value', {})
+                props[p.get('name', '')] = pv.get('value', '') if isinstance(pv, dict) else ''
+
+            tag = props.get('htmlTag', '').lower()
+            if tag:
+                line += f' <{tag}>'
+
+            url_prop = props.get('url', '')
+            if url_prop and not url_prop.startswith('javascript:'):
+                line += f' → {url_prop[:80]}'
+
+            if role == 'heading':
+                lv = props.get('level', '')
+                if lv:
+                    line += f' lv{lv}'
+
+            if props.get('checked'):
+                line += ' (checked)'
+            if props.get('disabled'):
+                line += ' (disabled)'
+            if props.get('required'):
+                line += ' (required)'
+            if props.get('expanded') == 'false':
+                line += ' (collapsed)'
+
+            if val and val != name:
+                line += f' value="{val[:60]}"'
+
+            lines.append(line)
+
+            for cid in children:
+                _render(cid, indent + 1)
+
+        for root in roots:
+            _render(root, 0)
+
+        return '\n'.join(lines) if lines else '(empty page)'
 
     async def click(self, ref: str):
         obj_id = await self.resolve_object_id(ref)

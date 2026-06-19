@@ -13,6 +13,8 @@ async def main():
         print('title:', await page.title())
         print('title:', await page.url())
 
+        print(await page.get_text())
+        # print(await page.get_content())
 
 
 asyncio.run(main())
