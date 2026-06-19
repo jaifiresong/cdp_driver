@@ -18,22 +18,22 @@ def base64_to_image(base64_str: str, save_path: str):
 
 async def main():
     async with CDPClient() as client:
-        page = await client.active_page()
-
+        page = await client.open_page()
+        await page.navigate('https://www.zhipin.com/web/geek/jobs')
         await asyncio.sleep(1)
-
         print('title:', await page.title())
-        print('title:', await page.url())
+        print('url:', await page.url())
+
+        await asyncio.sleep(3)
         print(await page.get_content())
+        await page.click('@e29')
+        await asyncio.sleep(1)
+        await page.scroll(distance=1440)
 
-
-
-        # print(await page.get_text())
-        # print(await page.get_html())
-        d = await page.screenshot('@e614')
+        d = await page.screenshot()
         base64_to_image(d, "snapshot.png")
-        print(d[0:100])
 
+        print(await page.snapshot())
 
 
 asyncio.run(main())

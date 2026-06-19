@@ -150,16 +150,15 @@ class Page:
     async def screenshot(self, ref: str | None = None) -> str:
         """截图并返回 base64 编码的图片数据。ref: 对指定元素截图，不传则全页截图"""
         if ref is not None:
-            obj_id = await self.resolve_object_id(ref)
-            js_code = await asyncio.to_thread(resolve_js_code, 'screenshot')
-            result = await self._conn.send('Runtime.callFunctionOn', {
-                'objectId': obj_id,
-                'functionDeclaration': js_code,
-                'returnByValue': True,
-            })
-            rect = result.get('result', {}).get('value', {})
-            x, y, w, h = rect.get('x', 0), rect.get('y', 0), rect.get('width', 0), rect.get('height', 0)
-            clip = {'x': x, 'y': y, 'width': w, 'height': h, 'scale': 1}
+            backend_id = self._refs[ref][0]
+            box = await self._conn.send('DOM.getBoxModel', {'backendNodeId': backend_id})
+            model = box.get('model', {})
+            content = model.get('content') or model.get('border') or model.get('padding') or model.get('margin')
+            if not content:
+                return ''
+            x1, y1 = content[0], content[1]
+            x2, y2 = content[4], content[5]
+            clip = {'x': x1, 'y': y1, 'width': max(1, x2 - x1), 'height': max(1, y2 - y1), 'scale': 1}
             resp = await self._conn.send('Page.captureScreenshot', {
                 'format': 'png',
                 'clip': clip,
