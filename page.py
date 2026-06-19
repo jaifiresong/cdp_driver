@@ -25,7 +25,7 @@ def _resolve_js_code(action, **kwargs):
     path = os.path.join(os.path.dirname(__file__), 'js_code_template', f"{action}.md")
     with open(path, "r", encoding="utf-8") as f:
         txt = f.read()
-    arr = re.findall(r'```(js)?([\w\W]+?)```', txt)
+    arr = re.findall(r'```(js)?([\w\W]+)```', txt)
     txt = re.sub(r'\s+', ' ', arr[0][1]).strip()
     for k, v in kwargs.items():
         txt = txt.replace(f"___{k}___", json.dumps(v, ensure_ascii=False))
@@ -172,8 +172,9 @@ class Page:
         return resp.get('data', '')
 
     async def get_text(self) -> str:
-        """返回页面上可见的纯文本内容"""
-        return (await self.evaluate('document.body ? document.body.innerText : ""')) or ""
+        """返回页面的结构化 Markdown 文本，基于 DOM 转 MD 转换"""
+        js_code = await asyncio.to_thread(_resolve_js_code, 'get_text')
+        return (await self.evaluate(js_code)) or ''
 
     async def get_content(self) -> str:
         """返回页面的结构化内容视图，基于无障碍树遍历，包含标题、文本、链接等"""
