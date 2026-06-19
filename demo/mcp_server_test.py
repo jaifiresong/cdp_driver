@@ -10,10 +10,15 @@ from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 
-def resolve_command(data):
+def resolve_command(data: str):
+    name = ''
+    kwargs = {}
+    data = data.strip()
+    if not data:
+        return name, kwargs
+
     parts = data.split()
     name = parts[0]
-    kwargs = {}
     for p in parts[1:]:
         if "===" not in p:
             continue
@@ -48,6 +53,9 @@ async def main():
 
                 if name in ("quit", "exit"):
                     break
+
+                if name == "":
+                    continue
 
                 if name == "list":
                     tools = await session.list_tools()
