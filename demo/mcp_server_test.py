@@ -1,12 +1,30 @@
 """MCP 服务测试脚本 — 使用 mcp.client.stdio 官方 SDK。
 """
 import asyncio
+import json
 import sys
 import time
 from pathlib import Path
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
+
+
+def resolve_command(data):
+    parts = data.split()
+    name = parts[0]
+    kwargs = {}
+    for p in parts[1:]:
+        if "===" not in p:
+            continue
+        k, v = p.split("===", 1)
+        try:
+            v = float(v) if "." in v else int(v)
+        except ValueError:
+            v = v.strip("\"'")
+        kwargs[k] = v
+
+    return name, kwargs
 
 
 async def main():
@@ -22,29 +40,20 @@ async def main():
         async with ClientSession(read, write) as session:
             await session.initialize()
             print("MCP 服务已启动，输入工具调用（格式：name key1===val1 key2===val2）")
-            print('输入 "quit" 或 Ctrl+C 退出\n')
+            print('输入 "list" 查看所有工具，"quit" 或 Ctrl+C 退出\n')
 
             while True:
-                try:
-                    data = await asyncio.to_thread(input, ">>> ")
-                except EOFError:
-                    break
-                data = data.strip()
-                if not data or data in ("quit", "exit"):
+                data = await asyncio.to_thread(input, ">>> ")
+                name, kwargs = resolve_command(data)
+
+                if name in ("quit", "exit"):
                     break
 
-                parts = data.split()
-                name = parts[0]
-                kwargs = {}
-                for p in parts[1:]:
-                    if "===" not in p:
-                        continue
-                    k, v = p.split("===", 1)
-                    try:
-                        v = float(v) if "." in v else int(v)
-                    except ValueError:
-                        v = v.strip("\"'")
-                    kwargs[k] = v
+                if name == "list":
+                    tools = await session.list_tools()
+                    for t in tools.tools:
+                        print(f"{t.name} {t.inputSchema.get('properties')}")
+                    continue
 
                 t0 = time.monotonic()
                 try:
