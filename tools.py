@@ -1,11 +1,14 @@
 import asyncio
 import inspect
+import logging
 import re
 import types
 from typing import Any
 
 from client import CDPClient
 from page import Page
+
+_logger = logging.getLogger("cdp_driver")
 
 
 def _annotation_to_json_type(ann: Any) -> str:
@@ -134,17 +137,21 @@ class BrowserTools:
             host: Chrome DevTools 主机地址
             port: Chrome DevTools 端口号
         """
+        _logger.info("connect: %s:%s", host, port)
         self._client = CDPClient(host, port)
         await self._client.connect()
+        _logger.info("connect: 已连接到 %s:%s", host, port)
         return f'已连接到 {host}:{port}'
 
     @tool
     async def close(self) -> str:
         """关闭与 Chrome 浏览器的连接，释放所有资源。"""
+        _logger.info("close: 正在关闭连接 (pages=%d)", len(self._client._pages) if self._client else 0)
         if self._client:
             await self._client.close()
             self._client = None
             self._page = None
+        _logger.info("close: 已关闭")
         return '已关闭连接'
 
     @tool
@@ -154,20 +161,29 @@ class BrowserTools:
         Args:
             url: 目标 URL，留空则打开空白页
         """
+        _logger.info("open_page: url=%s", url)
         if self._client is None:
+            _logger.error("open_page: 未连接")
             raise RuntimeError('未连接，请先调用 connect')
         self._page = await self._client.open_page(url)
-        return f'已打开页面: {await self._page.url()}'
+        page_url = await self._page.url()
+        _logger.info("open_page: 已打开 %s", page_url)
+        return f'已打开页面: {page_url}'
 
     @tool
     async def active_page(self) -> str:
         """切换到浏览器当前激活的标签页。"""
+        _logger.info("active_page: 正在查找活跃页面")
         if self._client is None:
+            _logger.error("active_page: 未连接")
             raise RuntimeError('未连接，请先调用 connect')
         self._page = await self._client.active_page()
         if self._page is None:
+            _logger.warning("active_page: 未找到活跃页面")
             raise RuntimeError('未找到活跃页面')
-        return f'已切换到: {await self._page.url()}'
+        page_url = await self._page.url()
+        _logger.info("active_page: 已切换到 %s", page_url)
+        return f'已切换到: {page_url}'
 
     # ── navigation & info ──
 
@@ -297,8 +313,15 @@ class BrowserTools:
         """按名称调用工具。"""
         method = getattr(self, name, None)
         if method is None or not getattr(method, '_is_tool', False):
+            _logger.error("call: 未知工具 %s", name)
             raise ValueError(f'未知工具: {name}')
-        return await method(**kwargs)
+        _logger.info("call: %s %s", name, kwargs)
+        try:
+            result = await method(**kwargs)
+            return result
+        except Exception:
+            _logger.error("call: %s 执行失败", name, exc_info=True)
+            raise
 
     def as_langchain_tools(self) -> list:
         """将工具转换为 LangChain StructuredTool 列表。
