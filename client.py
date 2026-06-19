@@ -63,35 +63,54 @@ class CDPClient:
         self._driver: Driver | None = None
         self._pages: dict[str, Page] = {}
         self._new_page_callback = None
+        self._active_page_id: str | None = None
+
+    async def __aenter__(self):
+        try:
+            await self.connect()
+        except BaseException:
+            await self.close()
+            raise
+        return self
+
+    async def __aexit__(self, *args):
+        await self.close()
 
     def _fetch_browser_ws_url(self) -> str:
         resp = urllib.request.urlopen(
             f'http://{self._host}:{self._port}/json/version', timeout=5)
         return json.loads(resp.read())['webSocketDebuggerUrl']
 
-    async def connect(self) -> None:
-        if self._driver is not None:
-            await self.close()
-        ws_url = await asyncio.to_thread(self._fetch_browser_ws_url)
-        conn = CDPConnection()
-        await conn.connect(ws_url)
-        self._driver = Driver(conn)
-        await self._driver.enable_discovery()
-        await self._attach_existing_pages()
-        self._driver.on('Target.targetCreated', self._on_target_created)
+    def _fetch_json_targets(self) -> list[dict]:
+        """查询 HTTP /json 端点，按 tab 条顺序返回页面列表（第一个为激活 tab）"""
+        resp = urllib.request.urlopen(
+            f'http://{self._host}:{self._port}/json', timeout=5)
+        return json.loads(resp.read())
 
     async def _attach_existing_pages(self) -> None:
-        """接管浏览器中已打开的 page 类型 target"""
+        """接管浏览器中已打开的 page 类型 target
+
+        同时查询 HTTP /json 端点获取 tab 顺序（Chrome 按 tab 条顺序返回，
+        第一个即为激活的 tab），记录 _active_page_id。
+        """
         if self._driver is None:
             return
         result = await self._driver.send('Target.getTargets')
-        for info in result.get('targetInfos', []):
-            if info.get('type') != 'page':
+        target_ids = {
+            info['targetId'] for info in result.get('targetInfos', [])
+            if info.get('type') == 'page'
+        }
+
+        # 通过 HTTP /json 获取激活的 tab（列表第一个）
+        json_targets = await asyncio.to_thread(self._fetch_json_targets)
+
+        for jt in json_targets:
+            target_id = jt['id']
+            if target_id not in target_ids or target_id in self._pages:
                 continue
-            target_id = info['targetId']
-            if target_id in self._pages:
-                continue
-            ws_url = f'ws://{self._host}:{self._port}/devtools/page/{target_id}'
+            ws_url = jt.get('webSocketDebuggerUrl', '')
+            if not ws_url:
+                ws_url = f'ws://{self._host}:{self._port}/devtools/page/{target_id}'
             conn = CDPConnection()
             await conn.connect(ws_url)
             page = Page(conn, target_id)
@@ -101,6 +120,13 @@ class CDPClient:
                 result_cb = cb(page)
                 if asyncio.iscoroutine(result_cb):
                     await result_cb
+
+        # 记录激活的 tab（HTTP /json 返回列表的第一个 page）
+        if self._active_page_id is None:
+            for jt in json_targets:
+                if jt.get('type') == 'page' and jt['id'] in self._pages:
+                    self._active_page_id = jt['id']
+                    break
 
     async def _on_target_created(self, params: dict) -> None:
         info = params.get('targetInfo', {})
@@ -120,16 +146,50 @@ class CDPClient:
             if asyncio.iscoroutine(result):
                 await result
 
+    async def connect(self) -> None:
+        if self._driver is not None:
+            await self.close()
+        ws_url = await asyncio.to_thread(self._fetch_browser_ws_url)
+        conn = CDPConnection()
+        await conn.connect(ws_url)
+        self._driver = Driver(conn)
+        await self._driver.enable_discovery()
+        await self._attach_existing_pages()
+        self._driver.on('Target.targetCreated', self._on_target_created)
+
     async def active_page(self) -> Page | None:
-        """返回当前可见（激活）的 page，没有则返回 None"""
-        for page in self._pages.values():
+        """返回当前可见（激活）的 page，没有则返回 None
+
+        检测策略：
+        1. 优先返回 open_page 最近创建的 tab（Target.createTarget 会自动激活）
+        2. 并行检测所有 page 的 document.visibilityState（可能因 CDP 连接副作用全返回 hidden）
+        3. 兜底：返回第一个可响应的 page
+        """
+        # 策略 1：最近通过 open_page 创建的 tab（Chrome 自动激活）
+        if self._active_page_id and self._active_page_id in self._pages:
+            page = self._pages[self._active_page_id]
             if page is not None:
-                try:
-                    state = await page.evaluate('document.visibilityState')
-                    if state == 'visible':
-                        return page
-                except Exception:
-                    pass
+                return page
+
+        async def _check(page: Page) -> tuple[Page, str] | None:
+            try:
+                state = await page.evaluate('document.visibilityState')
+                return (page, state)
+            except Exception:
+                return None
+
+        # 策略 2：并行检测 visibilityState
+        valid_pages = [p for p in self._pages.values() if p is not None]
+        results = await asyncio.gather(*(_check(p) for p in valid_pages))
+        for r in results:
+            if r and r[1] == 'visible':
+                return r[0]
+
+        # 策略 3：兜底，返回任意可响应的 page
+        for r in results:
+            if r:
+                return r[0]
+
         return None
 
     def on_new_page(self, callback):
@@ -148,6 +208,7 @@ class CDPClient:
             await conn.connect(ws_url)
             page = Page(conn, target_id)
             self._pages[target_id] = page
+            self._active_page_id = target_id
             return page
         except BaseException:
             self._pages.pop(target_id, None)
@@ -160,17 +221,6 @@ class CDPClient:
         self._pages.clear()
         if self._driver:
             await self._driver.close()
-
-    async def __aenter__(self):
-        try:
-            await self.connect()
-        except BaseException:
-            await self.close()
-            raise
-        return self
-
-    async def __aexit__(self, *args):
-        await self.close()
 
 
 if __name__ == '__main__':
