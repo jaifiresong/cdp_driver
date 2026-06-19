@@ -41,6 +41,9 @@ class Driver:
 
         self._conn.on_event(_wrap)
 
+    async def send(self, method: str, params: dict | None = None) -> dict:
+        return await self._conn.send(method, params)
+
     async def close(self):
         await self._conn.close()
 
@@ -74,7 +77,30 @@ class CDPClient:
         await conn.connect(ws_url)
         self._driver = Driver(conn)
         await self._driver.enable_discovery()
+        await self._attach_existing_pages()
         self._driver.on('Target.targetCreated', self._on_target_created)
+
+    async def _attach_existing_pages(self) -> None:
+        """接管浏览器中已打开的 page 类型 target"""
+        if self._driver is None:
+            return
+        result = await self._driver.send('Target.getTargets')
+        for info in result.get('targetInfos', []):
+            if info.get('type') != 'page':
+                continue
+            target_id = info['targetId']
+            if target_id in self._pages:
+                continue
+            ws_url = f'ws://{self._host}:{self._port}/devtools/page/{target_id}'
+            conn = CDPConnection()
+            await conn.connect(ws_url)
+            page = Page(conn, target_id)
+            self._pages[target_id] = page
+            cb = self._new_page_callback
+            if cb:
+                result_cb = cb(page)
+                if asyncio.iscoroutine(result_cb):
+                    await result_cb
 
     async def _on_target_created(self, params: dict) -> None:
         info = params.get('targetInfo', {})
@@ -93,6 +119,18 @@ class CDPClient:
             result = cb(page)
             if asyncio.iscoroutine(result):
                 await result
+
+    async def active_page(self) -> Page | None:
+        """返回当前可见（激活）的 page，没有则返回 None"""
+        for page in self._pages.values():
+            if page is not None:
+                try:
+                    state = await page.evaluate('document.visibilityState')
+                    if state == 'visible':
+                        return page
+                except Exception:
+                    pass
+        return None
 
     def on_new_page(self, callback):
         """注册回调 callback(page: Page)，每当浏览器自动创建新 tab 时触发"""
@@ -136,33 +174,4 @@ class CDPClient:
 
 
 if __name__ == '__main__':
-    async def main():
-        async with CDPClient() as client:
-            # page = await client.open_page('https://example.com/')
-            page = await client.open_page('https://www.zhipin.com/web/geek/jobs')
-
-            await asyncio.sleep(1)
-
-            print('title:', await page.title())
-            print('title:', await page.url())
-            print(await page.snapshot())
-            # await page.snapshot()
-            # print(await page.extract_ax_tree())
-
-            # await page.fill('@e34','日历')
-            await page.click('@e4')
-            await asyncio.sleep(3)
-            await page.scroll(distance=9000)
-
-            # await asyncio.sleep(3)
-            #
-            # await page.click('@e1')
-            # await asyncio.sleep(1)
-            # print('=============')
-            # print(await page.snapshot())
-            #
-            # print('title:', await page.title())
-            # print('title:', await page.url())
-
-
-    asyncio.run(main())
+    ...
