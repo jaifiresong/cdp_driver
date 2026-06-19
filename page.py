@@ -147,6 +147,31 @@ class Page:
         """返回页面完整的 HTML 源代码"""
         return (await self.evaluate('document.documentElement.outerHTML')) or ""
 
+    async def screenshot(self, ref: str | None = None) -> str:
+        """截图并返回 base64 编码的图片数据。ref: 对指定元素截图，不传则全页截图"""
+        if ref is not None:
+            obj_id = await self.resolve_object_id(ref)
+            js_code = await asyncio.to_thread(resolve_js_code, 'screenshot')
+            result = await self._conn.send('Runtime.callFunctionOn', {
+                'objectId': obj_id,
+                'functionDeclaration': js_code,
+                'returnByValue': True,
+            })
+            rect = result.get('result', {}).get('value', {})
+            x, y, w, h = rect.get('x', 0), rect.get('y', 0), rect.get('width', 0), rect.get('height', 0)
+            clip = {'x': x, 'y': y, 'width': w, 'height': h, 'scale': 1}
+            resp = await self._conn.send('Page.captureScreenshot', {
+                'format': 'png',
+                'clip': clip,
+                'captureBeyondViewport': True,
+            })
+        else:
+            resp = await self._conn.send('Page.captureScreenshot', {
+                'format': 'png',
+                'captureBeyondViewport': True,
+            })
+        return resp.get('data', '')
+
     async def get_text(self) -> str:
         """返回页面上可见的纯文本内容"""
         return (await self.evaluate('document.body ? document.body.innerText : ""')) or ""
