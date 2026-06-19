@@ -21,7 +21,7 @@ _CONTENT_ROLES = frozenset({
 _INVISIBLE_CHARS = frozenset('\ufeff\u200b\u200c\u200d\u2060\u00a0')
 
 
-def resolve_js_code(action, **kwargs):
+def _resolve_js_code(action, **kwargs):
     path = os.path.join(os.path.dirname(__file__), 'js_code_template', f"{action}.md")
     with open(path, "r", encoding="utf-8") as f:
         txt = f.read()
@@ -313,7 +313,7 @@ class Page:
 
     async def click(self, ref: str):
         obj_id = await self.resolve_object_id(ref)
-        js_code = await asyncio.to_thread(resolve_js_code, 'click')
+        js_code = await asyncio.to_thread(_resolve_js_code, 'click')
         params = {
             'objectId': obj_id,
             'functionDeclaration': js_code,
@@ -324,7 +324,7 @@ class Page:
         """模拟真人滚轮滚动。ref: 滚到元素中心; distance: 滚动指定px; 都不传: 向下翻一屏"""
         if ref is not None:
             obj_id = await self.resolve_object_id(ref)
-            js_code = await asyncio.to_thread(resolve_js_code, 'scroll')
+            js_code = await asyncio.to_thread(_resolve_js_code, 'scroll')
             result = await self._conn.send('Runtime.callFunctionOn', {
                 'objectId': obj_id,
                 'functionDeclaration': js_code,
@@ -385,7 +385,7 @@ class Page:
 
     async def fill(self, ref: str, text: str):
         obj_id = await self.resolve_object_id(ref)
-        js_code = await asyncio.to_thread(resolve_js_code, 'fill', value=text)
+        js_code = await asyncio.to_thread(_resolve_js_code, 'fill', value=text)
         params = {
             'objectId': obj_id,
             'functionDeclaration': js_code,
@@ -395,7 +395,7 @@ class Page:
 
 if __name__ == '__main__':
     async def main():
-        js_code = await asyncio.to_thread(resolve_js_code, 'fill', value=333333)
+        js_code = await asyncio.to_thread(_resolve_js_code, 'fill', value=333333)
         print(js_code)
 
 
