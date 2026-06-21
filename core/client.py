@@ -1,10 +1,3 @@
-import asyncio
-import json
-import urllib.request
-
-from .connection import CDPConnection
-from .page import Page
-
 """
 API 反爬安全评估
 - Runtime.evaluate --- API 层面不留痕迹，但要注意注入的 JS 代码本身别太可疑
@@ -14,6 +7,13 @@ API 反爬安全评估
 - Runtime.enable / Page.enable — 启用 domain 监听后某些行为会变
 - DOM.enable — 开启 DOM 代理追踪
 """
+
+import asyncio
+import json
+import urllib.request
+
+from .connection import CDPConnection
+from .page import Page
 
 
 class Driver:
