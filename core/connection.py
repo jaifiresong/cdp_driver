@@ -1,7 +1,9 @@
 import asyncio
 import json
-
+import logging
 import websockets
+
+_logger = logging.getLogger("cdp_driver")
 
 
 class CDPConnection:
@@ -59,7 +61,7 @@ class CDPConnection:
                             if asyncio.iscoroutine(result):
                                 asyncio.create_task(result)
                         except Exception:
-                            pass
+                            _logger.debug("CDP 事件回调异常", exc_info=True)
         except websockets.ConnectionClosed:
             pass
         finally:
