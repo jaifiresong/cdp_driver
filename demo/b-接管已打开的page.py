@@ -1,6 +1,6 @@
 import asyncio
 
-from client import CDPClient
+from core.client import CDPClient
 
 
 async def main():

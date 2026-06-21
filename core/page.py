@@ -4,7 +4,7 @@ import os
 import random
 import re
 
-from connection import CDPConnection
+from .connection import CDPConnection
 
 _INTERACTIVE_ROLES = frozenset({
     'link', 'button', 'textbox', 'combobox', 'checkbox',

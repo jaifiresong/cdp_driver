@@ -2,8 +2,8 @@ import asyncio
 import json
 import urllib.request
 
-from connection import CDPConnection
-from page import Page
+from .connection import CDPConnection
+from .page import Page
 
 """
 API 反爬安全评估
