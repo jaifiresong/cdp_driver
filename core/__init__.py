@@ -1,5 +1,10 @@
+import io
+import sys
 from logging.config import dictConfig
 from pathlib import Path
+
+# 确保 Windows 控制台输出使用 UTF-8，避免中文乱码
+sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
 _LOG_DIR = Path(__file__).parent.parent / "logs"
 _LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -40,6 +45,7 @@ _LOGGING_CONFIG = {
             'level': 'DEBUG',
             'class': 'logging.handlers.RotatingFileHandler',
             'filename': f'{_LOG_DIR}/cdp_driver.log',
+            'encoding': 'utf-8',
             'maxBytes': 10 * 1024 * 1024,
             'backupCount': 5,
             'formatter': 'verbose',
