@@ -37,8 +37,6 @@ sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='repla
 from mcp.server.fastmcp import FastMCP, Image
 from tools import BrowserTools
 
-_LOG_DIR = Path(__file__).parent / "logs"
-_LOG_DIR.mkdir(parents=True, exist_ok=True)
 _LOGGING_CONFIG = {
     'version': 1,  # 必须是 1，这是 logging 配置字典的版本号（Python logging 标准）
 
@@ -56,10 +54,10 @@ _LOGGING_CONFIG = {
     # %(pathname)s    : 文件路径
     'formatters': {
         'verbose': {
-            'format': '%(asctime)s [%(levelname)s] %(module)s@%(funcName)s:%(lineno)d %(message)s',
+            'format': '%(asctime)s [%(levelname)s] %(pathname)s@%(funcName)s:%(lineno)d %(message)s',
         },
         'simple': {
-            'format': '%(asctime)s [%(levelname)s] %(module)s@%(funcName)s:%(lineno)d %(message)s',
+            'format': '%(asctime)s [%(levelname)s] %(pathname)s@%(funcName)s:%(lineno)d %(message)s',
         },
     },
 
@@ -74,7 +72,7 @@ _LOGGING_CONFIG = {
         'cdp_driver': {
             'level': 'DEBUG',
             'class': 'logging.handlers.RotatingFileHandler',
-            'filename': f'{_LOG_DIR}/cdp_driver.log',
+            'filename': '',  # 在 main() 中根据 --log-file 参数设置
             'encoding': 'utf-8',
             'maxBytes': 10 * 1024 * 1024,
             'backupCount': 5,
@@ -96,18 +94,7 @@ _LOGGING_CONFIG = {
     },
 }
 
-dictConfig(_LOGGING_CONFIG)
-
 _logger = logging.getLogger("cdp_driver")
-
-
-def _setup_logging(log_file: str | None = None):
-    if log_file is not None:
-        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-        fh = logging.FileHandler(log_file, encoding="utf-8")
-        fh.setLevel(logging.DEBUG)
-        fh.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
-        _logger.addHandler(fh)
 
 
 def _wrap_tool(fn, logger: logging.Logger):
@@ -157,9 +144,13 @@ def main():
     parser.add_argument("--port", type=int, default=9222, help="Chrome DevTools 端口号")
     parser.add_argument("--log-file", default="", help="日志文件路径")
     args = parser.parse_args()
-    _setup_logging(args.log_file or None)
 
-    _logger.info("cdp_driver MCP Server 启动 (host=%s, port=%s, log=%s)", args.host, args.port, args.log_file or "(无)")
+    log_file = args.log_file or str(Path(__file__).parent / "logs" / "cdp_driver.log")
+    Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+    _LOGGING_CONFIG['handlers']['cdp_driver']['filename'] = log_file
+    dictConfig(_LOGGING_CONFIG)
+
+    _logger.info("cdp_driver MCP Server 启动 (host=%s, port=%s, log=%s)", args.host, args.port, log_file)
 
     bt = BrowserTools()
 
