@@ -5,8 +5,8 @@ import re
 import types
 from typing import Any
 
-from client import CDPClient
-from page import Page
+from core.client import CDPClient
+from core.page import Page
 
 _logger = logging.getLogger("cdp_driver")
 

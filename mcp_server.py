@@ -32,21 +32,18 @@ sys.path.insert(0, str(Path(__file__).parent))
 from mcp.server.fastmcp import FastMCP, Image
 from tools import BrowserTools
 
-mcp = FastMCP("cdp_driver")
-
-_log = print
+_logger = logging.getLogger("cdp_driver")
 
 
-def _setup_logging(log_file: str) -> logging.Logger:
+def _setup_logging(log_file: str):
     """配置文件日志，返回 cdp_driver logger。"""
     Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-    logger = logging.getLogger("cdp_driver")
-    logger.setLevel(logging.DEBUG)
+    _logger.setLevel(logging.DEBUG)
+
     fh = logging.FileHandler(log_file, encoding="utf-8")
     fh.setLevel(logging.DEBUG)
     fh.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
-    logger.addHandler(fh)
-    return logger
+    _logger.addHandler(fh)
 
 
 def _wrap_tool(fn, logger: logging.Logger):
@@ -94,27 +91,27 @@ def main():
     parser = argparse.ArgumentParser(description="CDP 浏览器自动化 MCP Server")
     parser.add_argument("--host", default="127.0.0.1", help="Chrome DevTools 主机地址")
     parser.add_argument("--port", type=int, default=9222, help="Chrome DevTools 端口号")
-    parser.add_argument("--log-file", default=str(Path(__file__).parent / "tmp" / "cdp_driver.log"),
-                        help="日志文件路径")
+    parser.add_argument("--log-file", default="", help="日志文件路径")
     args = parser.parse_args()
+    if args.log_file:
+        _setup_logging(args.log_file)
 
-    logger = _setup_logging(args.log_file)
-    logger.info("cdp_driver MCP Server 启动 (host=%s, port=%s, log=%s)",
-                 args.host, args.port, args.log_file)
+    _logger.info("cdp_driver MCP Server 启动 (host=%s, port=%s, log=%s)", args.host, args.port, args.log_file)
 
     bt = BrowserTools()
 
     # 自动连接
-    try:
-        import asyncio
+    # try:
+    #     import asyncio
+    #
+    #     asyncio.run(bt.connect(host=args.host, port=args.port))
+    # except Exception as e:
+    #     _logger.warning("自动连接失败: %s (host=%s, port=%s)", e, args.host, args.port)
+    #     print(f"[cdp_driver] 自动连接失败，请先启动 Chrome 并确认 --remote-debugging-port={args.port}", file=sys.stderr)
 
-        asyncio.run(bt.connect(host=args.host, port=args.port))
-    except Exception as e:
-        logger.warning("自动连接失败: %s (host=%s, port=%s)", e, args.host, args.port)
-        _log(f"[cdp_driver] 自动连接失败，请先启动 Chrome 并确认 --remote-debugging-port={args.port}", file=sys.stderr)
-
+    mcp = FastMCP("cdp_driver")
     # 注册工具（包装后自动记录调用日志）
-    _wrap = lambda fn: _wrap_tool(fn, logger)
+    _wrap = lambda fn: _wrap_tool(fn, _logger)
     mcp.add_tool(_wrap(bt.connect))
     mcp.add_tool(_wrap(bt.close))
     mcp.add_tool(_wrap(bt.open_page))
@@ -135,7 +132,7 @@ def main():
     try:
         mcp.run(transport="stdio")
     finally:
-        logger.info("cdp_driver MCP Server 退出")
+        _logger.info("cdp_driver MCP Server 退出")
 
 
 if __name__ == "__main__":
