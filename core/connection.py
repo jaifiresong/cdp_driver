@@ -63,7 +63,7 @@ class CDPConnection:
                         except Exception:
                             _logger.debug("CDP 事件回调异常", exc_info=True)
         except websockets.ConnectionClosed:
-            pass
+            _logger.debug("CDP WebSocket 连接关闭")
         finally:
             for f in self._futures.values():
                 if not f.done():
