@@ -1,0 +1,68 @@
+[project]
+name = "cdp-driver"
+version = "0.1.0"
+description = "Lightweight async Python browser automation via CDP, built for AI agents with MCP integration"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+authors = [
+    {name = "cdp_driver contributors"},
+]
+keywords = ["cdp", "chrome", "devtools", "browser-automation", "mcp", "ai-agent", "web-scraping"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP :: Browsers",
+    "Topic :: Software Development :: Testing",
+]
+
+dependencies = [
+    "websockets",
+    "mcp",
+]
+
+[project.optional-dependencies]
+langchain = [
+    "langchain-core",
+    "pydantic",
+]
+
+[project.scripts]
+cdp-driver = "mcp_server:main"
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "mcp.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "langchain_core.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "pydantic"
+ignore_missing_imports = true
+
+[tool.setuptools.packages.find]
+include = ["core*"]
+
+[tool.setuptools.package-data]
+core = ["js_code_template/*.md"]
+
+[tool.setuptools]
+py-modules = ["tools", "mcp_server"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
