@@ -10,7 +10,7 @@ _INTERACTIVE_ROLES = frozenset({
     'link', 'button', 'textbox', 'combobox', 'checkbox',
     'listbox', 'menuitem', 'tab', 'switch', 'searchbox',
     'spinbutton', 'radio', 'menuitemcheckbox', 'menuitemradio',
-    'option', 'slider', 'toggle',
+    'option', 'slider', 'toggle', 'listitem',
 })
 
 _CONTENT_ROLES = frozenset({
@@ -60,6 +60,68 @@ class Page:
     async def navigate(self, url: str) -> dict:
         return await self._conn.send('Page.navigate', {'url': url})
 
+    async def go_back(self):
+        await self.evaluate('window.history.back()')
+
+    @staticmethod
+    def _find_child_name(nid: str, node_map: dict, visited: set | None = None) -> str:
+        """递归查找子孙节点中第一个非忽略元素的名称，穿透忽略节点。"""
+        if visited is None:
+            visited = set()
+        if nid in visited:
+            return ''
+        visited.add(nid)
+        child = node_map.get(nid)
+        if not child:
+            return ''
+        if not child.get('ignored'):
+            name = (child.get('name') or {}).get('value', '') if isinstance(child.get('name'), dict) else ''
+            if name:
+                return name
+        for cid in child.get('childIds', []):
+            result = Page._find_child_name(cid, node_map, visited)
+            if result:
+                return result
+        return ''
+
+    @staticmethod
+    def _collect_descendant_text(node: dict, node_map: dict, visited: set | None = None, seen: set | None = None) -> str:
+        """递归收集节点子树中所有 StaticText/InlineTextBox 叶子文本，去重后用空格拼接。"""
+        if visited is None:
+            visited = set()
+        if seen is None:
+            seen = set()
+        nid = node.get('nodeId', '')
+        if nid in visited:
+            return ''
+        visited.add(nid)
+        role_val = node.get('role', {})
+        role = role_val.get('value', '').lower() if isinstance(role_val, dict) else ''
+        parts: list[str] = []
+        if role in ('statictext', 'inlinetextbox') and not node.get('ignored'):
+            name = (node.get('name') or {}).get('value', '') if isinstance(node.get('name'), dict) else ''
+            if name and name not in seen:
+                seen.add(name)
+                parts.append(name)
+        for cid in node.get('childIds', []):
+            child = node_map.get(cid)
+            if child:
+                text = Page._collect_descendant_text(child, node_map, visited, seen)
+                if text:
+                    parts.append(text)
+        return ' '.join(parts)
+
+    @staticmethod
+    def _collect_descendant_backends(node: dict, node_map: dict, result: set) -> None:
+        """收集节点子树中所有子孙的 backendDOMNodeId。"""
+        for cid in node.get('childIds', []):
+            child = node_map.get(cid)
+            if child:
+                cb = child.get('backendDOMNodeId')
+                if cb:
+                    result.add(cb)
+                Page._collect_descendant_backends(child, node_map, result)
+
     async def evaluate(self, js_code: str):
         result = await self._conn.send('Runtime.evaluate', {
             'expression': js_code,
@@ -95,30 +157,57 @@ class Page:
         return nodes
 
     async def snapshot(self) -> str:
+        """返回所有非忽略元素的平铺列表，与 get_content 的 ref 范围一致。
+
+        格式 `@eN [role] <tag> "name"`，一行一个元素。
+        包含 _INTERACTIVE_ROLES、_CONTENT_ROLES 及任何有名称的元素。
+        listitem 会收集所有子孙文本拼接为名称，并屏蔽子元素输出。"""
         self._refs.clear()
         nodes = await self.extract_ax_tree()
         ax_nodes = nodes.get('nodes', [])
+        node_map = {n['nodeId']: n for n in ax_nodes}
+        covered_backends: set[int] = set()
         lines: list[str] = []
         ref_idx = 0
 
         for node in ax_nodes:
             role_val = node.get('role', {})
             role = role_val.get('value', '').lower() if isinstance(role_val, dict) else ''
-            if not role or role not in _INTERACTIVE_ROLES:
+            if not role or role in ('statictext', 'inlinetextbox', 'linebreak'):
                 continue
             backend_id = node.get('backendDOMNodeId')
             if node.get('ignored') or not backend_id:
                 continue
+            if backend_id in covered_backends:
+                continue
 
-            ref_idx += 1
-            ref = f'@e{ref_idx}'
-            self._refs[ref] = (backend_id, '')
+            show_role = role in (_INTERACTIVE_ROLES | _CONTENT_ROLES)
 
             name = (node.get('name') or {}).get('value', '') \
                 if isinstance(node.get('name'), dict) else ''
             if not name:
                 name = (node.get('value') or {}).get('value', '') \
                     if isinstance(node.get('value'), dict) else ''
+
+            # listitem: 收集所有子孙文本，屏蔽子元素
+            if role == 'listitem':
+                desc_text = self._collect_descendant_text(node, node_map)
+                if desc_text:
+                    name = name + ' | ' + desc_text if name else desc_text
+                self._collect_descendant_backends(node, node_map, covered_backends)
+            elif not name:
+                for cid in node.get('childIds', []):
+                    child_name = self._find_child_name(cid, node_map)
+                    if child_name:
+                        name = child_name
+                        break
+
+            if not show_role and not name:
+                continue
+
+            ref_idx += 1
+            ref = f'@e{ref_idx}'
+            self._refs[ref] = (backend_id, '')
 
             props = {}
             for p in node.get('properties') or []:
@@ -130,13 +219,13 @@ class Page:
             if tag:
                 line += f' <{tag}>'
             if name:
-                line += f' "{str(name)[:80]}"'
+                line += f' "{str(name)}"'
             url_prop = props.get('url', '')
             if url_prop and not url_prop.startswith('javascript:'):
-                line += f' → {url_prop[:80]}'
+                line += f' → {url_prop}'
             placeholder = props.get('placeholder', '')
             if placeholder:
-                line += f' placeholder="{str(placeholder)[:40]}"'
+                line += f' placeholder="{str(placeholder)}"'
             if props.get('checked'):
                 line += ' (checked)'
             lines.append(line)
@@ -266,7 +355,7 @@ class Page:
             if display:
                 line += f' "{display[:120]}"'
 
-            if backend_id and show_role:
+            if backend_id and (show_role or display):
                 ref_counter[0] += 1
                 ref = f'@e{ref_counter[0]}'
                 self._refs[ref] = (backend_id, '')

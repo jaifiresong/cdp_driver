@@ -197,6 +197,21 @@ class BrowserTools:
         return f'已导航到 {url}'
 
     @tool
+    async def go_back(self) -> str:
+        """返回上一页，等价于点击浏览器的后退按钮。"""
+        await self._require_page().go_back()
+        return '已返回上一页'
+
+    @tool
+    async def close_page(self) -> str:
+        """关闭当前页面（标签页）。关闭后需用 open_page 或 active_page 切换到其他页面才能继续操作。"""
+        if self._client is None or self._page is None:
+            return '没有可关闭的页面'
+        await self._client.close_page(self._page)
+        self._page = None
+        return '已关闭当前页面'
+
+    @tool
     async def title(self) -> str:
         """获取当前页面的标题。"""
         return await self._require_page().title()
@@ -222,7 +237,11 @@ class BrowserTools:
 
     @tool
     async def snapshot(self) -> str:
-        """获取页面可交互元素的快照，返回带 @eN 编号的元素列表，供 click/fill/scroll/screenshot 使用。"""
+        """获取页面元素的平铺列表，@eN 编号范围与 get_content 完全一致。
+
+        返回格式 `@eN [role] <tag> "name"`，一行一个元素。
+        包含所有交互元素、内容元素及有名称的元素，不含纯文本节点。
+        适合快速扫描和精准操作，需要了解页面层级结构时请用 get_content。"""
         return await self._require_page().snapshot()
 
     @tool
@@ -237,7 +256,10 @@ class BrowserTools:
 
     @tool
     async def get_content(self) -> str:
-        """返回页面的无障碍树结构化视图，包含元素角色、名称、层级和引用标记。"""
+        """返回页面的完整无障碍树视图，包含所有节点（交互+内容+文本），含层级缩进和 @eN 引用标记。
+
+        用于理解页面整体结构和内容。输出量大但信息最全，能看到标题、段落、静态文本等 snapshot 中缺失的内容。
+        建议阅读页面时首先调用此工具，需要操作具体元素时再使用 snapshot。"""
         return await self._require_page().get_content()
 
     @tool

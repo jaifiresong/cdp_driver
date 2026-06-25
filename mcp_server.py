@@ -182,6 +182,8 @@ def main():
     mcp.add_tool(_wrap(bt.click))
     mcp.add_tool(_wrap(bt.scroll))
     mcp.add_tool(_wrap(bt.fill))
+    mcp.add_tool(_wrap(bt.go_back))
+    mcp.add_tool(_wrap(bt.close_page))
 
     try:
         mcp.run(transport="stdio")

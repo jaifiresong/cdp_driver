@@ -222,6 +222,13 @@ class CDPClient:
         if self._driver:
             await self._driver.close()
 
+    async def close_page(self, page: Page) -> None:
+        """关闭指定标签页，并从 page 池中移除。"""
+        target_id = page.target_id
+        await page.close()
+        self._pages.pop(target_id, None)
+        await self._driver.send('Target.closeTarget', {'targetId': target_id})
+
 
 if __name__ == '__main__':
     ...
