@@ -10,6 +10,7 @@ API 反爬安全评估
 
 import asyncio
 import json
+import subprocess
 import urllib.request
 
 from .connection import CDPConnection
@@ -77,9 +78,28 @@ class CDPClient:
         await self.close()
 
     def _fetch_browser_ws_url(self) -> str:
-        resp = urllib.request.urlopen(
-            f'http://{self._host}:{self._port}/json/version', timeout=5)
-        return json.loads(resp.read())['webSocketDebuggerUrl']
+        for i in range(3):
+            try:
+                resp = urllib.request.urlopen(f'http://{self._host}:{self._port}/json/version', timeout=5)
+                return json.loads(resp.read())['webSocketDebuggerUrl']
+            except Exception as e:
+                # 方式1：简单执行，捕获标准输出、错误
+                cmd = [
+                    r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+                    '--remote-debugging-port=9222',
+                    r'--user-data-dir=D:\chrome-cdp'
+                ]
+                # Popen 不会阻塞，直接往下执行
+                p = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
+                )
+                # 后面代码会立刻执行
+                print("Chrome已后台启动，进程pid：", p.pid)
+
+        raise Exception('无法使用Chrome')
 
     def _fetch_json_targets(self) -> list[dict]:
         """查询 HTTP /json 端点，按 tab 条顺序返回页面列表（第一个为激活 tab）"""
