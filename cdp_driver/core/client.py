@@ -12,6 +12,7 @@ import asyncio
 import json
 import subprocess
 import urllib.request
+from typing import Any, cast
 
 from .connection import CDPConnection
 from .page import Page
@@ -27,7 +28,7 @@ class Driver:
         if not url:
             url = 'about:blank'
         result = await self._conn.send('Target.createTarget', {'url': url})
-        return result['targetId']
+        return str(result['targetId'])
 
     async def enable_discovery(self) -> None:
         await self._conn.send('Target.setDiscoverTargets', {'discover': True})
@@ -62,7 +63,7 @@ class CDPClient:
         self._host = host
         self._port = port
         self._driver: Driver | None = None
-        self._pages: dict[str, Page] = {}
+        self._pages: dict[str, Page | None] = {}
         self._new_page_callback = None
         self._active_page_id: str | None = None
 
@@ -81,7 +82,7 @@ class CDPClient:
         for i in range(3):
             try:
                 resp = urllib.request.urlopen(f'http://{self._host}:{self._port}/json/version', timeout=5)
-                return json.loads(resp.read())['webSocketDebuggerUrl']
+                return str(json.loads(resp.read())['webSocketDebuggerUrl'])
             except Exception as e:
                 # 方式1：简单执行，捕获标准输出、错误
                 cmd = [
@@ -101,11 +102,11 @@ class CDPClient:
 
         raise Exception('无法使用Chrome')
 
-    def _fetch_json_targets(self) -> list[dict]:
+    def _fetch_json_targets(self) -> list[dict[str, Any]]:
         """查询 HTTP /json 端点，按 tab 条顺序返回页面列表（第一个为激活 tab）"""
         resp = urllib.request.urlopen(
             f'http://{self._host}:{self._port}/json', timeout=5)
-        return json.loads(resp.read())
+        return cast(list[dict[str, Any]], json.loads(resp.read()))
 
     async def _attach_existing_pages(self) -> None:
         """接管浏览器中已打开的 page 类型 target
@@ -217,6 +218,8 @@ class CDPClient:
         self._new_page_callback = callback
 
     async def open_page(self, url: str | None = None) -> Page:
+        if self._driver is None:
+            raise RuntimeError('未连接，请先调用 connect')
         target_id = await self._driver.open_tab(url)
         existing = self._pages.get(target_id)
         if existing is not None:
@@ -244,6 +247,8 @@ class CDPClient:
 
     async def close_page(self, page: Page) -> None:
         """关闭指定标签页，并从 page 池中移除。"""
+        if self._driver is None:
+            raise RuntimeError('未连接，请先调用 connect')
         target_id = page.target_id
         await page.close()
         self._pages.pop(target_id, None)

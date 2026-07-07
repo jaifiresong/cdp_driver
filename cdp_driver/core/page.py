@@ -3,6 +3,7 @@ import json
 import os
 import random
 import re
+from typing import Any, cast
 
 from .connection import CDPConnection
 
@@ -149,12 +150,12 @@ class Page:
         result = await self._conn.send('DOM.resolveNode', {'backendNodeId': backend_id})
         obj_id = result['object']['objectId']
         self._refs[ref] = (backend_id, obj_id)
-        return obj_id
+        return str(obj_id)
 
     async def extract_ax_tree(self) -> dict:
         await self._conn.send('Accessibility.enable')
         nodes = await self._conn.send('Accessibility.getFullAXTree')
-        return nodes
+        return cast(dict[Any, Any], nodes)
 
     async def snapshot(self) -> str:
         """返回所有非忽略元素的平铺列表，与 get_content 的 ref 范围一致。
@@ -258,7 +259,7 @@ class Page:
                 'format': 'png',
                 'captureBeyondViewport': True,
             })
-        return resp.get('data', '')
+        return str(resp.get('data', ''))
 
     async def get_text(self) -> str:
         """返回页面的结构化 Markdown 文本，基于 DOM 转 MD 转换"""

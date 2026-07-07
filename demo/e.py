@@ -2,7 +2,7 @@ import asyncio
 import base64
 import json
 
-from core.client import CDPClient
+from cdp_driver.core.client import CDPClient
 
 
 async def main():

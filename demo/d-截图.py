@@ -1,6 +1,6 @@
 import asyncio
 import base64
-from core.client import CDPClient
+from cdp_driver.core.client import CDPClient
 
 
 def base64_to_image(base64_str: str, save_path: str):

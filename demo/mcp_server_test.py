@@ -12,7 +12,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 
 def resolve_command(data: str):
     name = ''
-    kwargs = {}
+    kwargs: dict[str, object] = {}
     data = data.strip()
     if not data:
         return name, kwargs
@@ -22,23 +22,23 @@ def resolve_command(data: str):
     for p in parts[1:]:
         if "===" not in p:
             continue
-        k, v = p.split("===", 1)
+        k, raw_v = p.split("===", 1)
         try:
-            v = float(v) if "." in v else int(v)
+            v: object = float(raw_v) if "." in raw_v else int(raw_v)
         except ValueError:
-            v = v.strip("\"'")
+            v = raw_v.strip("\"'")
         kwargs[k] = v
 
     return name, kwargs
 
 
 async def main():
-    script_path = Path(__file__).parent.parent / "mcp_server.py"
-    print(script_path)
+    project_root = Path(__file__).parent.parent
+    print(project_root)
     server_params = StdioServerParameters(
         command=sys.executable,
-        args=[str(script_path)],
-        cwd=str(script_path.parent),
+        args=["-m", "cdp_driver.mcp_server"],
+        cwd=str(project_root),
     )
 
     async with stdio_client(server_params) as (read, write):

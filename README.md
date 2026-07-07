@@ -40,7 +40,7 @@ pip install cdp-driver
 
 ```python
 import asyncio
-from core.client import CDPClient
+from cdp_driver.core.client import CDPClient
 
 async def main():
     async with CDPClient() as client:
@@ -61,7 +61,7 @@ asyncio.run(main())
 ### 4. 作为 MCP Server 使用
 
 ```bash
-uv run python mcp_server.py --host 127.0.0.1 --port 9222
+uv run python -m cdp_driver.mcp_server --host 127.0.0.1 --port 9222
 ```
 
 Claude Desktop / Codex 配置：
@@ -71,7 +71,7 @@ Claude Desktop / Codex 配置：
     "mcpServers": {
         "cdp_driver": {
             "command": "uv",
-            "args": ["run", "python", "/path/to/cdp_driver/mcp_server.py"]
+            "args": ["run", "python", "-m", "cdp_driver.mcp_server"]
         }
     }
 }
@@ -135,7 +135,7 @@ Claude Desktop / Codex 配置：
 ## LangChain 集成
 
 ```python
-from tools import BrowserTools
+from cdp_driver.tools import BrowserTools
 
 bt = BrowserTools()
 await bt.connect()
@@ -147,13 +147,14 @@ agent = create_react_agent(llm, bt.as_langchain_tools())
 ## 架构
 
 ```
-core/
-  connection.py    → WebSocket 传输层（请求响应匹配、事件分发）
-  client.py        → 浏览器层（连接/发现 targets、Page 池）
-  page.py          → 标签页层（AX 树快照、点击、滚动、填充、evaluate）
-  js_code_template/ → JS 代码片段模板（markdown 格式，占位符替换）
-tools.py           → 工具层（@tool 装饰器 + BrowserTools 类）
-mcp_server.py      → MCP 入口（FastMCP，stdio 传输）
+cdp_driver/
+  core/
+    connection.py    → WebSocket 传输层（请求响应匹配、事件分发）
+    client.py        → 浏览器层（连接/发现 targets、Page 池）
+    page.py          → 标签页层（AX 树快照、点击、滚动、填充、evaluate）
+    js_code_template/ → JS 代码片段模板（markdown 格式，占位符替换）
+  tools.py         → 工具层（@tool 装饰器 + BrowserTools 类）
+  mcp_server.py    → MCP 入口（FastMCP，stdio 传输）
 ```
 
 ## License

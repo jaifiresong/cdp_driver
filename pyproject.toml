@@ -3,7 +3,7 @@ name = "cdp-driver"
 version = "0.1.0"
 description = "Lightweight async Python browser automation via CDP, built for AI agents with MCP integration"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     {name = "cdp_driver contributors"},
@@ -15,6 +15,7 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Internet :: WWW/HTTP :: Browsers",
@@ -33,10 +34,10 @@ langchain = [
 ]
 
 [project.scripts]
-cdp-driver = "mcp_server:main"
+cdp-driver = "cdp_driver.mcp_server:main"
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.11"
 strict = false
 warn_return_any = true
 warn_unused_ignores = true
@@ -55,13 +56,10 @@ module = "pydantic"
 ignore_missing_imports = true
 
 [tool.setuptools.packages.find]
-include = ["core*"]
+include = ["cdp_driver*"]
 
 [tool.setuptools.package-data]
-core = ["js_code_template/*.md"]
-
-[tool.setuptools]
-py-modules = ["tools", "mcp_server"]
+"cdp_driver.core" = ["js_code_template/*.md"]
 
 [build-system]
 requires = ["setuptools>=64"]

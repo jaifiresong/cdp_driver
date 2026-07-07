@@ -1,6 +1,6 @@
 import asyncio
 
-from core.client import CDPClient
+from cdp_driver.core.client import CDPClient
 
 
 async def main():

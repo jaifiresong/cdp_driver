@@ -2,10 +2,10 @@ import inspect
 import logging
 import re
 import types
-from typing import Any
+from typing import Any, cast
 
-from core.client import CDPClient
-from core.page import Page
+from .core.client import CDPClient
+from .core.page import Page
 
 _logger = logging.getLogger("cdp_driver")
 
@@ -339,7 +339,7 @@ class BrowserTools:
         _logger.info("call: %s %s", name, kwargs)
         try:
             result = await method(**kwargs)
-            return result
+            return cast(str, result)
         except Exception:
             _logger.error("call: %s 执行失败", name, exc_info=True)
             raise
@@ -350,8 +350,8 @@ class BrowserTools:
         需要安装 langchain-core 和 pydantic。
         """
         try:
-            from langchain_core.tools import StructuredTool  # type: ignore[import-not-found]
-            from pydantic import Field, create_model  # type: ignore[import-not-found]
+            from langchain_core.tools import StructuredTool
+            from pydantic import Field, create_model
         except ImportError as e:
             raise ImportError(
                 '需要安装 langchain-core 和 pydantic: pip install langchain-core pydantic'

@@ -5,14 +5,14 @@
 供 Claude Desktop、Codex 等 MCP 客户端调用。
 
 Usage:
-    uv run python mcp_server.py [--host HOST] [--port PORT]
+    uv run python -m cdp_driver.mcp_server [--host HOST] [--port PORT]
 
 MCP 客户端配置:
     {
         "mcpServers": {
             "cdp_driver": {
                 "command": "uv",
-                "args": ["run", "python", "/path/to/cdp_driver/mcp_server.py"]
+                "args": ["run", "python", "-m", "cdp_driver.mcp_server"]
             }
         }
     }
@@ -29,13 +29,11 @@ import sys
 from logging.config import dictConfig
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-
 # 确保 Windows 控制台输出使用 UTF-8，避免中文乱码
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
 from mcp.server.fastmcp import FastMCP, Image
-from tools import BrowserTools
+from .tools import BrowserTools
 
 _LOGGING_CONFIG = {
     'version': 1,  # 必须是 1，这是 logging 配置字典的版本号（Python logging 标准）
@@ -145,7 +143,7 @@ def main():
     parser.add_argument("--log-file", default="", help="日志文件路径")
     args = parser.parse_args()
 
-    log_file = args.log_file or str(Path(__file__).parent / "logs" / "cdp_driver.log")
+    log_file = args.log_file or str(Path.cwd() / "logs" / "cdp_driver.log")
     Path(log_file).parent.mkdir(parents=True, exist_ok=True)
     _LOGGING_CONFIG['handlers']['cdp_driver']['filename'] = log_file
     dictConfig(_LOGGING_CONFIG)

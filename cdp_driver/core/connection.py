@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from typing import Any, cast
 import websockets
 
 _logger = logging.getLogger("cdp_driver")
@@ -45,7 +46,7 @@ class CDPConnection:
         err = resp.get('error')
         if err:
             raise RuntimeError(err.get('message', str(err)))
-        return resp.get('result', {})
+        return cast(dict[Any, Any], resp.get('result', {}))
 
     async def _read_loop(self):
         try:
