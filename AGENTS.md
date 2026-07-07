@@ -24,6 +24,7 @@ cdp_driver/
 - 每个 `Page` 持有独立的 `CDPConnection` WebSocket，连接到对应 tab 的 devtools 端点。
 - `page.snapshot()` 使用 `Accessibility.getFullAXTree`（CDP Accessibility domain）。可交互元素角色定义见 `cdp_driver/core/page.py:9` 的 `_INTERACTIVE_ROLES`。
 - `cdp_driver/mcp_server.py` 启动时只注册工具，不自动连接浏览器。连接由 MCP 客户端通过调用 `connect` 工具按需触发。
+- 页面接口抓取由 `Page.start_network_capture()` 启用 `Network.enable`，监听 `Network.requestWillBeSent`、`Network.responseReceived`、`Network.loadingFinished`、`Network.loadingFailed`，并在加载完成后尝试 `Network.getResponseBody`。
 
 ## 日志
 

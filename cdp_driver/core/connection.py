@@ -36,12 +36,13 @@ class CDPConnection:
         if params:
             msg['params'] = params
         future = asyncio.get_running_loop().create_future()
-        self._futures[self._id] = future
+        request_id = self._id
+        self._futures[request_id] = future
         try:
             await self._ws.send(json.dumps(msg))
             resp = await asyncio.wait_for(future, timeout=30)
         finally:
-            self._futures.pop(self._id, None)
+            self._futures.pop(request_id, None)
             future.cancel()
         err = resp.get('error')
         if err:

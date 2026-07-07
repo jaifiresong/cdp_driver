@@ -1,4 +1,5 @@
 import inspect
+import json
 import logging
 import re
 import types
@@ -270,6 +271,54 @@ class BrowserTools:
             ref: 元素引用（如 @e1），不传则截全页
         """
         return await self._require_page().screenshot(ref)
+
+    # ── network capture ──
+
+    @tool
+    async def start_network_capture(self, clear: bool = True) -> str:
+        """开始监听当前页面的接口请求和响应。
+
+        Args:
+            clear: 是否先清空已有的请求记录
+        """
+        await self._require_page().start_network_capture(clear)
+        return '已开始监听 Network 请求'
+
+    @tool
+    async def stop_network_capture(self) -> str:
+        """停止监听当前页面的 Network 请求。"""
+        await self._require_page().stop_network_capture()
+        return '已停止监听 Network 请求'
+
+    @tool
+    async def clear_network_requests(self) -> str:
+        """清空当前页面已记录的 Network 请求。"""
+        self._require_page().clear_network_requests()
+        return '已清空 Network 请求记录'
+
+    @tool
+    async def get_network_requests(
+        self,
+        resource_type: str | None = 'XHR,Fetch',
+        url_contains: str | None = None,
+        include_body: bool = True,
+        limit: int = 100,
+    ) -> str:
+        """返回当前页面已记录的接口请求，默认只返回 XHR/Fetch。
+
+        Args:
+            resource_type: 逗号分隔的资源类型，如 XHR,Fetch；留空返回全部类型
+            url_contains: 只返回 URL 包含该文本的请求
+            include_body: 是否包含响应体
+            limit: 最多返回多少条，0 表示不限制
+        """
+        requests = self._require_page().get_network_requests(
+            resource_type=resource_type,
+            url_contains=url_contains,
+            include_body=include_body,
+            limit=limit,
+        )
+        return json.dumps(requests, ensure_ascii=False, indent=2)
 
     # ── interaction ──
 

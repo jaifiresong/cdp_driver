@@ -77,7 +77,7 @@ Claude Desktop / Codex 配置：
 }
 ```
 
-## 工具列表（15 个）
+## 工具列表（19 个）
 
 ### 生命周期
 | 工具 | 说明 |
@@ -102,6 +102,14 @@ Claude Desktop / Codex 配置：
 | `get_content` | 无障碍树结构化视图 |
 | `get_html` | 完整 HTML 源代码 |
 | `screenshot` | 全页或元素截图（PNG base64） |
+
+### 网络监听
+| 工具 | 说明 |
+|------|------|
+| `start_network_capture` | 开始监听当前页面的接口请求和响应 |
+| `stop_network_capture` | 停止监听当前页面的 Network 请求 |
+| `clear_network_requests` | 清空已记录的 Network 请求 |
+| `get_network_requests` | 获取已记录的请求，默认返回 XHR / Fetch，并尽量包含响应体 |
 
 ### 交互
 | 工具 | 说明 |
@@ -131,6 +139,8 @@ Claude Desktop / Codex 配置：
 - `DOM.enable` / `Runtime.enable` / `Page.enable` — 启用后某些浏览器行为会变化
 
 交互操作（click/fill/scroll）均通过 `Runtime.callFunctionOn` 注入，不在 API 层面留痕。滚轮滚动加入了随机步长和延迟，模拟真人操作。
+
+接口抓取使用 `Network.enable` 并监听 `Network.requestWillBeSent`、`Network.responseReceived`、`Network.loadingFinished`、`Network.loadingFailed`；响应体在 `loadingFinished` 后通过 `Network.getResponseBody` 获取。
 
 ## LangChain 集成
 

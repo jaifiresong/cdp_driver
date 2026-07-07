@@ -40,6 +40,10 @@ class Page:
         self._conn = conn
         self._target_id = target_id
         self._refs: dict[str, tuple[int, str]] = {}
+        self._network_enabled = False
+        self._network_listener_registered = False
+        self._network_requests: dict[str, dict[str, Any]] = {}
+        self._network_order: list[str] = []
 
     @property
     def target_id(self) -> str:
@@ -63,6 +67,132 @@ class Page:
 
     async def go_back(self):
         await self.evaluate('window.history.back()')
+
+    async def start_network_capture(self, clear: bool = True) -> None:
+        """启用 Network 监听，记录页面发出的请求、响应和可读取的响应体。"""
+        if clear:
+            self.clear_network_requests()
+        if not self._network_listener_registered:
+            self._conn.on_event(self._handle_network_event)
+            self._network_listener_registered = True
+        await self._conn.send('Network.enable')
+        self._network_enabled = True
+
+    async def stop_network_capture(self) -> None:
+        """停止记录新的 Network 事件，并关闭 Network domain。"""
+        self._network_enabled = False
+        await self._conn.send('Network.disable')
+
+    def clear_network_requests(self) -> None:
+        """清空当前页面已记录的 Network 请求。"""
+        self._network_requests.clear()
+        self._network_order.clear()
+
+    def get_network_requests(
+        self,
+        resource_type: str | None = 'XHR,Fetch',
+        url_contains: str | None = None,
+        include_body: bool = True,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """返回已记录的请求，默认只保留 XHR/Fetch 接口请求。"""
+        type_filter = None
+        if resource_type:
+            type_filter = {item.strip() for item in resource_type.split(',') if item.strip()}
+
+        result = []
+        for request_id in self._network_order:
+            item = self._network_requests.get(request_id)
+            if not item:
+                continue
+            if type_filter and item.get('type') not in type_filter:
+                continue
+            if url_contains and url_contains not in str(item.get('url', '')):
+                continue
+            data = dict(item)
+            if not include_body:
+                data.pop('body', None)
+                data.pop('base64Encoded', None)
+            result.append(data)
+
+        if limit > 0:
+            return result[-limit:]
+        return result
+
+    async def _handle_network_event(self, method: str, params: dict) -> None:
+        # Network 监听关闭后仍可能收到已排队的事件，这里直接忽略，避免污染下一轮抓包结果。
+        if not self._network_enabled:
+            return
+
+        # CDP 用 requestId 串起同一次请求的 request/response/finished/failed 事件。
+        request_id = params.get('requestId')
+        if not request_id:
+            return
+
+        if method == 'Network.requestWillBeSent':
+            # 请求即将发出：创建或更新请求记录，保存 URL、方法、请求头、POST 数据和发起来源。
+            request = params.get('request', {})
+            item = self._network_requests.get(request_id)
+            if item is None:
+                item = {'requestId': request_id}
+                self._network_requests[request_id] = item
+                self._network_order.append(request_id)
+            elif params.get('redirectResponse'):
+                # 同一个 requestId 可能经历重定向，保留中间响应，方便回溯跳转链路。
+                item.setdefault('redirects', []).append(params['redirectResponse'])
+
+            item.update({
+                'type': params.get('type', ''),
+                'url': request.get('url', ''),
+                'method': request.get('method', ''),
+                'requestHeaders': request.get('headers', {}),
+                'postData': request.get('postData'),
+                'timestamp': params.get('timestamp'),
+                'wallTime': params.get('wallTime'),
+                'initiator': params.get('initiator', {}),
+            })
+            return
+
+        # 有些事件可能先于 requestWillBeSent 被处理，兜底创建记录，避免响应信息丢失。
+        item = self._network_requests.setdefault(request_id, {'requestId': request_id})
+        if request_id not in self._network_order:
+            self._network_order.append(request_id)
+
+        if method == 'Network.responseReceived':
+            # 收到响应头：补充状态码、MIME 类型、响应头和远端地址；此时响应体通常还不能稳定读取。
+            response = params.get('response', {})
+            item.update({
+                'type': params.get('type', item.get('type', '')),
+                'status': response.get('status'),
+                'statusText': response.get('statusText', ''),
+                'mimeType': response.get('mimeType', ''),
+                'responseHeaders': response.get('headers', {}),
+                'remoteIPAddress': response.get('remoteIPAddress', ''),
+                'encodedDataLength': response.get('encodedDataLength'),
+            })
+            return
+
+        if method == 'Network.loadingFinished':
+            # 请求加载完成后再读取响应体，此时 Network.getResponseBody 的成功率最高。
+            item['finished'] = True
+            item['encodedDataLength'] = params.get('encodedDataLength', item.get('encodedDataLength'))
+            try:
+                body = await self._conn.send('Network.getResponseBody', {'requestId': request_id})
+            except Exception as e:
+                # 部分资源类型、跨进程导航或缓存场景可能无法读取 body，保留错误文本供调用方判断。
+                item['bodyError'] = str(e)
+            else:
+                item['body'] = body.get('body', '')
+                item['base64Encoded'] = body.get('base64Encoded', False)
+            return
+
+        if method == 'Network.loadingFailed':
+            # 请求失败或被取消：记录错误原因，保留前面已经收集到的请求元信息。
+            item.update({
+                'failed': True,
+                'errorText': params.get('errorText', ''),
+                'canceled': params.get('canceled', False),
+            })
 
     @staticmethod
     def _find_child_name(nid: str, node_map: dict, visited: set | None = None) -> str:
