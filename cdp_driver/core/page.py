@@ -93,7 +93,6 @@ class Page:
         resource_type: str | None = 'XHR,Fetch',
         url_contains: str | None = None,
         include_body: bool = True,
-        limit: int = 100,
     ) -> list[dict[str, Any]]:
         """返回已记录的请求，默认只保留 XHR/Fetch 接口请求。"""
         type_filter = None
@@ -114,9 +113,6 @@ class Page:
                 data.pop('body', None)
                 data.pop('base64Encoded', None)
             result.append(data)
-
-        if limit > 0:
-            return result[-limit:]
         return result
 
     async def _handle_network_event(self, method: str, params: dict) -> None:
