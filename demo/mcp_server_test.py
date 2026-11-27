@@ -82,6 +82,10 @@ async def main():
 
 
 if __name__ == "__main__":
+    """
+    connect host===127.0.0.1 port===9222
+    open_page url===https://www.zhipin.com
+    """
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

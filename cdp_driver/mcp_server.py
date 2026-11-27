@@ -20,11 +20,13 @@ MCP 客户端配置:
 
 import argparse
 import base64
+import copy
 import functools
 import inspect
 import io
 import json
 import logging
+import os
 import sys
 from logging.config import dictConfig
 from pathlib import Path
@@ -137,17 +139,42 @@ def _screenshot_wrapper(bt: BrowserTools):
     return screenshot
 
 
+def _default_log_dir() -> Path:
+    """返回跨平台的默认日志目录，避免污染用户当前工作目录。
+
+    - Windows：`%LOCALAPPDATA%/cdp_driver/logs`
+    - 其他平台：`$XDG_STATE_HOME/cdp_driver/logs`（未设置时回落到 `~/.local/state`）
+
+    历史行为是 `Path.cwd()/logs`，但通过 uvx 或 MCP 客户端启动时，cwd 往往是
+    用户家目录或客户端自己的目录，会在那里凭空建出 logs 文件夹。
+    """
+    if sys.platform == 'win32':
+        base = os.environ.get('LOCALAPPDATA') or str(Path.home() / 'AppData' / 'Local')
+    else:
+        base = os.environ.get('XDG_STATE_HOME') or str(Path.home() / '.local' / 'state')
+    return Path(base) / 'cdp_driver' / 'logs'
+
+
 def main():
     parser = argparse.ArgumentParser(description="CDP 浏览器自动化 MCP Server")
     parser.add_argument("--host", default="127.0.0.1", help="Chrome DevTools 主机地址")
     parser.add_argument("--port", type=int, default=9222, help="Chrome DevTools 端口号")
-    parser.add_argument("--log-file", default="", help="日志文件路径")
+    parser.add_argument("--log-file", default="", help="日志文件路径（默认写入平台日志目录，见 _default_log_dir）")
     args = parser.parse_args()
 
-    log_file = args.log_file or str(Path.cwd() / "logs" / "cdp_driver.log")
-    Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-    _LOGGING_CONFIG['handlers']['cdp_driver']['filename'] = log_file
-    dictConfig(_LOGGING_CONFIG)
+    log_file = args.log_file or str(_default_log_dir() / 'cdp_driver.log')
+    log_config = copy.deepcopy(_LOGGING_CONFIG)
+    try:
+        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        # 日志目录不可写时降级为仅控制台输出，避免 MCP server 因为写不了日志而起不来
+        log_config['handlers'].pop('cdp_driver', None)
+        log_config['loggers']['cdp_driver']['handlers'] = ['console']
+        sys.stderr.write(f'[cdp_driver] 无法创建日志目录，已降级为仅控制台输出: {exc}\n')
+        log_file = '(仅控制台输出)'
+    else:
+        log_config['handlers']['cdp_driver']['filename'] = log_file
+    dictConfig(log_config)
 
     _logger.info("cdp_driver MCP Server 启动 (host=%s, port=%s, log=%s)", args.host, args.port, log_file)
 

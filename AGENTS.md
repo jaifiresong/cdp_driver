@@ -28,7 +28,7 @@ cdp_driver/
 
 - 日志配置集中在 `cdp_driver/mcp_server.py:40-95`，通过 `logging.config.dictConfig()` 统一管理。
 - 控制台输出 INFO 级别（`StreamHandler`），日志文件使用 `RotatingFileHandler` 输出 DEBUG 级别。
-- 默认日志文件路径：`logs/cdp_driver.log`，可通过 `--log-file` 参数覆盖。
+- 默认日志文件路径：Windows 为 `%LOCALAPPDATA%\cdp_driver\logs\cdp_driver.log`，其他平台为 `$XDG_STATE_HOME/cdp_driver/logs/cdp_driver.log`（未设置时回落 `~/.local/state`），可通过 `--log-file` 参数覆盖。目录不可写时自动降级为仅控制台输出。
 - `cdp_driver/core/` 中的模块只通过 `logging.getLogger("cdp_driver")` 获取 logger，不配置 handler，保持库的独立性。
 - Windows 控制台中文乱码问题：`cdp_driver/mcp_server.py:33` 在 MCPServer import 之前将 `sys.stderr` 包装为 UTF-8 编码。
 
