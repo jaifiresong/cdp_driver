@@ -49,7 +49,20 @@ uv tool install "cdp-driver @ git+https://github.com/jaifiresong/cdp_driver"
 
 ### 3. 接入 MCP 客户端
 
-已 `uv tool install` 的话，最小配置：
+直接从仓库运行时，最小配置：
+
+```json
+{
+  "mcpServers": {
+    "cdp_driver": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/jaifiresong/cdp_driver", "cdp-driver"]
+    }
+  }
+}
+```
+
+用 `uv tool install` 的话，最小配置：
 
 ```json
 {
