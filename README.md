@@ -38,7 +38,7 @@ google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.cdp-profile"
 uv tool install cdp-driver
 cdp-driver --help
 
-# 或：不安装，临时运行（首次下载依赖，之后走缓存），uvx 默认会从 pypi.com 索引
+# 或：不安装，临时运行（首次下载依赖，之后走缓存），uvx 默认从 PyPI（pypi.org）解析包
 uvx cdp-driver
 
 # 直接从仓库运行
