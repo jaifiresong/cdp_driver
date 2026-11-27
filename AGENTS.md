@@ -4,9 +4,7 @@
 
 ## 环境搭建
 
-- 外部依赖：`websockets`、`mcp`（2.x）。安装方式：`uv pip install websockets "mcp>=2"`
-- Python 3.11+（使用了 `asyncio` 及现代类型语法）。
-- 可用 Python 环境：`D:\jaifiresong\bili2text\.venv\Scripts\python.exe`
+- 外部依赖：`websockets`、`mcp`（2.x）
 
 ## 架构
 
