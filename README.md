@@ -4,39 +4,104 @@
 
 通过 WebSocket 直连 Chrome/Chromium，不捆绑浏览器、不依赖 Node.js，依赖仅 `websockets` + `mcp`。
 
-## 与 Playwright MCP 的差异
-
-|                     | cdp_driver                          | Playwright MCP              |
-|---------------------|-------------------------------------|-----------------------------|
-| 运行时              | Python 纯异步                       | Node.js                     |
-| 浏览器              | 复用系统已安装的 Chrome             | 捆绑 Chromium               |
-| 安装体积            | ~50 KB + 2 个 pip 包                | ~400 MB                     |
-| 内容提取            | 无障碍树 / DOM→Markdown / 完整 HTML | 无障碍树 + screenshot       |
-| 反爬意识            | 内置 CDP 风险标记、拟人滚轮         | 无                          |
-| 定位                | AI 网页信息提取                     | E2E 测试                    |
-
 ## 快速开始
 
-### 1. 启动 Chrome 调试端口
+### 1. 启动带调试端口的 Chrome
+
+cdp_driver 不捆绑也不启动浏览器，它连接一个**已经运行、且开着 DevTools 端口**的 Chrome。
 
 ```bash
 # macOS
-/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9222 \
+  --user-data-dir="$HOME/.cdp-profile"
 
-# Windows
-"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
+# Windows (PowerShell)
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" `
+  --remote-debugging-port=9222 `
+  --user-data-dir="$env:TEMP\cdp-profile"
 
 # Linux
-google-chrome --remote-debugging-port=9222
+google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.cdp-profile"
 ```
+
+**三个常见坑**
+
+- **Chrome 136+ 必须指定 `--user-data-dir`**：从该版本起，只有非默认的用户数据目录才会开放远程调试端口，否则端口静默不监听。Edge / Brave 等 Chromium 内核浏览器同样适用（[Chrome 官方说明](https://developer.chrome.com/blog/remote-debugging-port)）。
+- 已有 Chrome 在运行时，新参数不会附加到旧进程。请**完全退出 Chrome** 后再执行（Windows 可检查任务管理器里没有残留的 chrome.exe）。
+- 自检：浏览器访问 http://127.0.0.1:9222/json/version 应返回一段 JSON；打不开就说明端口没起来。
 
 ### 2. 安装
 
 ```bash
-pip install cdp-driver
+# 推荐：装成常驻命令，启动最快
+uv tool install cdp-driver
+cdp-driver --help
+
+# 或：不安装，临时运行（首次下载依赖，之后走缓存），uvx 默认会从 pypi.com 索引
+uvx cdp-driver
+
+# 直接从仓库运行
+uvx --from "git+https://github.com/jaifiresong/cdp_driver" cdp-driver
+# 直接从仓库安装
+uv tool install "cdp-driver @ git+https://github.com/jaifiresong/cdp_driver"
 ```
 
-### 3. 编程式使用
+### 3. 接入 MCP 客户端
+
+已 `uv tool install` 的话，最小配置：
+
+```json
+{
+    "mcpServers": {
+        "cdp_driver": {
+            "command": "cdp-driver"
+        }
+    }
+}
+```
+
+用 `uvx` 临时运行（建议钉版本，避免自动升级打乱长期挂着的服务）：
+
+```json
+{
+    "mcpServers": {
+        "cdp_driver": {
+            "command": "uvx",
+            "args": ["--from", "cdp-driver==0.1.0", "cdp-driver"]
+        }
+    }
+}
+```
+
+Claude Code 用户也可以一行接入：
+
+```bash
+claude mcp add cdp_driver -- uvx cdp-driver
+```
+
+启动参数：`--host`（默认 `127.0.0.1`）、`--port`（默认 `9222`）、`--log-file`。
+
+日志默认写入系统日志目录，不再污染当前工作目录：Windows 为 `%LOCALAPPDATA%\cdp_driver\logs\cdp_driver.log`，其他平台为 `$XDG_STATE_HOME/cdp_driver/logs/cdp_driver.log`（未设置时回落 `~/.local/state`）。
+
+> **安全提示**：cdp_driver 连接的是你**已登录**的 Chrome，接入的 agent 因此能读取你当前有权限访问的所有页面内容（邮箱、后台、网银等）。请只通过 stdio 交给可信客户端，不要把它改成 HTTP/SSE 监听端口对外暴露。
+
+### 4. 验证链路
+
+在 agent 里发一句：
+
+> 用 cdp_driver 连接浏览器，打开 https://example.com，返回页面标题。
+
+返回 `Example Domain` 就说明整条链路通了。
+
+| 现象 | 原因 |
+|------|------|
+| `connect` 超时 / 拒绝连接 | Chrome 没带 `--remote-debugging-port`，或 136+ 缺 `--user-data-dir` |
+| 报"没有活跃页面，请先调用 open_page 或 active_page" | 还没选中标签页 |
+| `Unknown ref @eN` | `@eN` 来自上一次快照，页面变化后需重新 `snapshot` |
+| 找不到日志文件 | 见上一节默认路径，或用 `--log-file` 显式指定 |
+
+### 5. 编程式使用（作为库）
 
 ```python
 import asyncio
@@ -58,26 +123,7 @@ async def main():
 asyncio.run(main())
 ```
 
-### 4. 作为 MCP Server 使用
-
-```bash
-uv run python -m cdp_driver.mcp_server --host 127.0.0.1 --port 9222
-```
-
-Claude Desktop / Codex 配置：
-
-```json
-{
-    "mcpServers": {
-        "cdp_driver": {
-            "command": "uv",
-            "args": ["run", "python", "-m", "cdp_driver.mcp_server"]
-        }
-    }
-}
-```
-
-## 工具列表（19 个）
+## 工具列表（22 个）
 
 ### 生命周期
 | 工具 | 说明 |
@@ -86,11 +132,13 @@ Claude Desktop / Codex 配置：
 | `close` | 断开连接 |
 | `open_page` | 打开新标签页 |
 | `active_page` | 切换到当前激活的标签页 |
+| `close_page` | 关闭当前标签页（之后需 `open_page` / `active_page` 切换） |
 
 ### 导航与信息
 | 工具 | 说明 |
 |------|------|
 | `navigate` | 导航到指定 URL |
+| `go_back` | 返回上一页（等价浏览器后退按钮） |
 | `title` | 获取页面标题 |
 | `url` | 获取当前 URL |
 
