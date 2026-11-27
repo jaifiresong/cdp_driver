@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Lightweight async Python browser automation via CDP, built for AI agents with MCP integration"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "cdp_driver contributors"},
 ]
@@ -12,7 +13,6 @@ keywords = ["cdp", "chrome", "devtools", "browser-automation", "mcp", "ai-agent"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -35,6 +35,11 @@ langchain = [
 
 [project.scripts]
 cdp-driver = "cdp_driver.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/jaifiresong/cdp_driver"
+Repository = "https://github.com/jaifiresong/cdp_driver"
+Issues = "https://github.com/jaifiresong/cdp_driver/issues"
 
 [tool.mypy]
 python_version = "3.11"
@@ -62,5 +67,5 @@ include = ["cdp_driver*"]
 "cdp_driver.core" = ["js_code_template/*.md"]
 
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
