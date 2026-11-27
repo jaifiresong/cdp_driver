@@ -32,7 +32,8 @@ from pathlib import Path
 # 确保 Windows 控制台输出使用 UTF-8，避免中文乱码
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
-from mcp.server.fastmcp import FastMCP, Image
+
+from mcp.server.mcpserver import MCPServer, Image
 from .tools import BrowserTools
 
 _LOGGING_CONFIG = {
@@ -161,7 +162,7 @@ def main():
     #     _logger.warning("自动连接失败: %s (host=%s, port=%s)", e, args.host, args.port)
     #     print(f"[cdp_driver] 自动连接失败，请先启动 Chrome 并确认 --remote-debugging-port={args.port}", file=sys.stderr)
 
-    mcp = FastMCP("cdp_driver")
+    mcp = MCPServer("cdp_driver")
     # 注册工具（包装后自动记录调用日志）
     _wrap = lambda fn: _wrap_tool(fn, _logger)
     mcp.add_tool(_wrap(bt.connect))
@@ -194,4 +195,5 @@ def main():
 
 
 if __name__ == "__main__":
+    # uv run python -m cdp_driver.mcp_server
     main()

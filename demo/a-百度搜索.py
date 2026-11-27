@@ -11,9 +11,9 @@ async def main():
         print('title:', await page.title())
         print('title:', await page.url())
         print(await page.snapshot())
-        await page.fill('@e81', '什么是cdp')
+        await page.fill('@e97', '什么是cdp')
         await asyncio.sleep(1)
-        await page.click('@e82')
+        await page.click('@e99')
 
 
 asyncio.run(main())
