@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CDP 浏览器自动化 MCP Server。
 
-基于 FastMCP 框架，通过 stdio 暴露 BrowserTools 的全部工具。
+基于 MCPServer 框架（mcp 2.x，旧名 FastMCP），通过 stdio 暴露 BrowserTools 的全部工具。
 供 Claude Desktop、Codex 等 MCP 客户端调用。
 
 Usage:
@@ -88,7 +88,7 @@ _LOGGING_CONFIG = {
         'cdp_driver': {
             'handlers': ['console', 'cdp_driver'],
             'level': 'DEBUG',
-            'propagate': False,  # 隔离 FastMCP 的 root handler
+            'propagate': False,  # 隔离 MCP 框架的 root handler
         },
     },
 }
@@ -97,7 +97,7 @@ _logger = logging.getLogger("cdp_driver")
 
 
 def _wrap_tool(fn, logger: logging.Logger):
-    """包装工具函数，自动记录调用参数、结果和异常，同时保留签名供 FastMCP 使用。"""
+    """包装工具函数，自动记录调用参数、结果和异常，同时保留签名供 MCPServer 使用。"""
     sig = inspect.signature(fn)
 
     @functools.wraps(fn)

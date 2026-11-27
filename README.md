@@ -164,7 +164,7 @@ cdp_driver/
     page.py          → 标签页层（AX 树快照、点击、滚动、填充、evaluate）
     js_code_template/ → JS 代码片段模板（markdown 格式，占位符替换）
   tools.py         → 工具层（@tool 装饰器 + BrowserTools 类）
-  mcp_server.py    → MCP 入口（FastMCP，stdio 传输）
+  mcp_server.py    → MCP 入口（MCPServer，mcp 2.x，stdio 传输）
 ```
 
 ## License

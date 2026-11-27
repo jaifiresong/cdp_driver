@@ -60,7 +60,8 @@ async def main():
                 if name == "list":
                     tools = await session.list_tools()
                     for t in tools.tools:
-                        print(f"{t.name} {t.inputSchema.get('properties')}")
+                        # mcp 2.x: Tool 的字段是蛇形 input_schema（inputSchema 只是 pydantic 别名，不能当属性读）
+                        print(f"{t.name} {t.description}")
                     continue
 
                 t0 = time.monotonic()

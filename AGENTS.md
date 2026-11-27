@@ -4,7 +4,7 @@
 
 ## 环境搭建
 
-- 外部依赖：`websockets`、`mcp`。安装方式：`uv pip install websockets mcp`
+- 外部依赖：`websockets`、`mcp`（2.x）。安装方式：`uv pip install websockets "mcp>=2"`
 - Python 3.11+（使用了 `asyncio` 及现代类型语法）。
 - 可用 Python 环境：`D:\jaifiresong\bili2text\.venv\Scripts\python.exe`
 
@@ -18,7 +18,7 @@ cdp_driver/
     page.py         → 标签页层：Page（AX 树快照、点击、滚动、填充、evaluate）
     js_code_template/*.md → 通过 Runtime.callFunctionOn 注入的 JS 代码片段
   tools.py        → 工具层：BrowserTools（封装 CDP 操作为 Agent 可调用的工具集）
-  mcp_server.py   → MCP 入口：FastMCP server，通过 stdio 暴露工具给 AI 客户端
+  mcp_server.py   → MCP 入口：MCPServer（mcp 2.x），通过 stdio 暴露工具给 AI 客户端
 ```
 
 - 每个 `Page` 持有独立的 `CDPConnection` WebSocket，连接到对应 tab 的 devtools 端点。
@@ -32,7 +32,7 @@ cdp_driver/
 - 控制台输出 INFO 级别（`StreamHandler`），日志文件使用 `RotatingFileHandler` 输出 DEBUG 级别。
 - 默认日志文件路径：`logs/cdp_driver.log`，可通过 `--log-file` 参数覆盖。
 - `cdp_driver/core/` 中的模块只通过 `logging.getLogger("cdp_driver")` 获取 logger，不配置 handler，保持库的独立性。
-- Windows 控制台中文乱码问题：`cdp_driver/mcp_server.py:35` 在 FastMCP import 之前将 `sys.stderr` 包装为 UTF-8 编码。
+- Windows 控制台中文乱码问题：`cdp_driver/mcp_server.py:33` 在 MCPServer import 之前将 `sys.stderr` 包装为 UTF-8 编码。
 
 ## 反爬注意事项
 
