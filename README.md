@@ -2,7 +2,7 @@
 
 基于 Chrome DevTools Protocol (CDP) 的轻量异步 Python 浏览器自动化库，专为 AI Agent 设计。
 
-通过 WebSocket 直连 Chrome/Chromium，不捆绑浏览器、不依赖 Node.js，依赖仅 `websockets` + `mcp`。
+通过 WebSocket 直连 Chrome/Chromium，不捆绑浏览器、不依赖 Node.js，依赖 `websockets` + `mcp`。
 
 ## 快速开始
 
